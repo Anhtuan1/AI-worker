@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+*.db
+.ai-worker/history.db
+.ai-worker/questions.db
+.superpowers/
