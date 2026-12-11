@@ -43,7 +43,11 @@ pnpm build
 
 ```bash
 cp .env.example .env
-# Edit .env with your API keys
+# Edit .env with your API keys — or point Claude at your AI proxy:
+#   AI_PROXY_BASE_URL=http://localhost:8317
+#   AI_PROXY_API_KEY=...
+#   AI_PROXY_FORMAT=anthropic   # or openai
+node packages/cli/dist/index.js check-ai   # one test prompt
 ```
 
 ### Run your first pipeline
@@ -114,6 +118,8 @@ Override per-agent in `.ai-worker/agents/<name>.json` or by editing `packages/ag
 
 Supported providers: **Anthropic** · **OpenAI** · **Google Gemini** · **Ollama** (local)
 
+Claude models can go through an AI proxy (Anthropic-format or OpenAI-compatible). See [docs/integrations.md](docs/integrations.md#ai-proxy-for-claude).
+
 ## Project Management
 
 ```bash
@@ -168,7 +174,7 @@ Add to Claude Desktop config (`~/Library/Application Support/Claude/claude_deskt
 }
 ```
 
-**Available tools:** `fs_read`, `fs_write`, `github_push`, `github_pr`, `jira_read`, `jira_create`, `question_ask`
+**Available tools:** `fs_read`, `fs_write`, `github_push`, `github_pr`, `github_read_file`, `jira_read`, `jira_create`, `figma_read`, `slack_send`, `notifications_list`, `question_ask`
 
 ## CLI Reference
 
@@ -188,23 +194,28 @@ ai-worker projects     Manage project folders
   remove <name>        Remove a project
 ai-worker history      Show pipeline run history
 ai-worker mcp-server   Start MCP server (stdio mode)
-ai-worker notifications Show team notifications
+ai-worker notifications Show team notifications (--all, --read, --status)
+ai-worker serve        Dashboard + webhook receiver without a pipeline
+ai-worker check-ai     Send a test prompt (checks API key / AI proxy)
 ```
 
-## Integrations (Plan 3)
+## Integrations
 
-| Integration | Status | Setup |
-|-------------|--------|-------|
-| GitHub | Stub (Plan 3) | `GITHUB_TOKEN` in `.env` |
-| Jira | Stub (Plan 3) | `JIRA_API_TOKEN` in `.env` |
-| Figma | Planned | `FIGMA_API_TOKEN` in `.env` |
-| Slack | Planned | `SLACK_BOT_TOKEN` in `.env` |
+| Integration | MCP tools | Webhook | Setup |
+|-------------|-----------|---------|-------|
+| GitHub | `github_push`, `github_pr`, `github_read_file` | push, PR, review, issues, failed CI | `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET` |
+| Jira Cloud | `jira_read`, `jira_create` | issue created/updated, comment | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_WEBHOOK_SECRET` |
+| Figma | `figma_read` | file update/version/comment, library publish | `FIGMA_API_TOKEN`, `FIGMA_WEBHOOK_PASSCODE` |
+| Slack | `slack_send` | — | `SLACK_BOT_TOKEN` |
+
+Setup: [docs/integrations.md](docs/integrations.md) · Webhooks and team notifications: [docs/collaboration.md](docs/collaboration.md)
 
 ## Roadmap
 
 - **Plan 1 (current):** Core backend — MCP server, 6 agents, pipeline engine, CLI ✅
-- **Plan 2:** Web dashboard — circuit-board canvas, real-time terminal panels, drag-and-drop
-- **Plan 3:** Integrations — real GitHub/Jira/Figma API, collaboration webhooks, team notifications
+- **Plan 2:** Web dashboard — circuit-board canvas, real-time terminal panels, drag-and-drop ✅
+- **Plan 3:** Integrations — real GitHub/Jira/Figma/Slack API, collaboration webhooks, team notifications, AI proxy ✅
+- **Next:** human gate for external writes, job contract (`company.ops`), event-driven PM — see `docs/research/04-gaps-vs-spec.md`
 
 ## Project Structure
 

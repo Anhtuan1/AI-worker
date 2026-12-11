@@ -73,10 +73,30 @@ ai-worker history [-n <limit>]
 
 ## ai-worker notifications
 
-Show team notifications from integrations (GitHub, Jira).
+Show team notifications received by webhook (GitHub, Jira, Figma).
 
 ```bash
-ai-worker notifications
+ai-worker notifications            # unread
+ai-worker notifications --all      # include read ones
+ai-worker notifications --read     # show, then mark read
+ai-worker notifications --status   # which integrations are configured
+```
+
+## ai-worker serve
+
+Run the dashboard and the webhook receiver without a pipeline. See [collaboration.md](collaboration.md).
+
+```bash
+ai-worker serve --port 4000
+```
+
+## ai-worker check-ai
+
+Send one short prompt to a model to check the API key or the AI proxy.
+
+```bash
+ai-worker check-ai                     # claude-sonnet-4-6
+ai-worker check-ai gpt-4o
 ```
 
 ## ai-worker mcp-server

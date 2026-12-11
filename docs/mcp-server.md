@@ -8,11 +8,17 @@ AI-Worker includes a built-in MCP (Model Context Protocol) server that exposes i
 |------|-------------|-----------|
 | `fs_read` | Read a file | `path: string` |
 | `fs_write` | Write a file | `path: string, content: string` |
-| `github_push` | Push files to GitHub | `repo, branch, message, files[]` |
-| `github_pr` | Create a pull request | `repo, title, body, head, base` |
+| `github_push` | Commit files to a branch (one commit; creates the branch if missing) | `repo, branch, message, files[]` |
+| `github_pr` | Create a pull request | `repo, title, body, head, base, draft?` |
+| `github_read_file` | Read a file from a repo | `repo, path, ref?` |
 | `jira_read` | Read a Jira ticket | `ticketId: string` |
-| `jira_create` | Create a Jira ticket | `projectKey, title, description` |
+| `jira_create` | Create a Jira ticket | `projectKey, title, description, issueType?` |
+| `figma_read` | Pages and frames of a Figma file | `file` (key or URL) |
+| `slack_send` | Post a Slack message | `channel, text, threadTs?` |
+| `notifications_list` | Recent team notifications from webhooks | `unreadOnly?, limit?` |
 | `question_ask` | Queue a question for the user | `agentId, question, context, priority` |
+
+Integration tools need credentials in `.env` (see [integrations.md](integrations.md)). When credentials are missing or the service refuses, the tool returns an MCP error result and the server keeps running.
 
 ## Starting the Server
 

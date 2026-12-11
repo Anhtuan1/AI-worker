@@ -34,7 +34,12 @@ GOOGLE_API_KEY=...
 # Optional: for local models
 OLLAMA_BASE_URL=http://localhost:11434
 
-# Optional: integrations (Plan 3)
+# Or: send Claude through your AI proxy (see docs/integrations.md)
+AI_PROXY_BASE_URL=http://localhost:8317
+AI_PROXY_API_KEY=...
+AI_PROXY_FORMAT=anthropic   # or openai
+
+# Optional: integrations (see docs/integrations.md)
 GITHUB_TOKEN=ghp_...
 JIRA_API_TOKEN=...
 ```
