@@ -22,3 +22,7 @@ export const DB_PATH = process.env.AI_WORKER_HOME ?? join(homedir(), '.ai-worker
 export const HISTORY_DB = join(DB_PATH, 'history.db')
 export const QUESTIONS_DB = join(DB_PATH, 'questions.db')
 export const NOTIFICATIONS_DB = join(DB_PATH, 'notifications.db')
+export const APPROVALS_DB = join(DB_PATH, 'approvals.db')
+
+/** MCP tools whose effect is visible outside this machine. They wait for approval unless auto-approved. */
+export const EXTERNAL_WRITE_TOOLS = ['github_push', 'github_pr', 'jira_create', 'slack_send'] as const

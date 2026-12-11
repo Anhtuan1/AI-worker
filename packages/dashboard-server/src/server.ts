@@ -5,7 +5,7 @@ import cors from 'cors'
 import { createServer } from 'http'
 import { timingSafeEqual } from 'crypto'
 import { Broadcaster } from './broadcaster.js'
-import { answerQuestion, listPendingQuestions, NotificationStore, integrationStatus } from '@ai-worker/mcp-server'
+import { answerQuestion, listPendingQuestions, NotificationStore, integrationStatus, ApprovalStore, approveAndRun, rejectApproval } from '@ai-worker/mcp-server'
 import type { PipelineEngine } from '@ai-worker/pipeline-engine'
 import type { Request, Response } from 'express'
 import { verifyHubSignature, parseGithubEvent, parseJiraEvent, parseFigmaEvent, type NotificationDraft } from './webhooks.js'
@@ -20,6 +20,8 @@ export interface DashboardServer {
 export interface DashboardServerOptions {
   /** Where webhook notifications are stored (default ~/.ai-worker/notifications.db) */
   notifications?: NotificationStore
+  /** External-write approval queue (default ~/.ai-worker/approvals.db) */
+  approvals?: ApprovalStore
   /** Env used for webhook secrets and integration status (default process.env) */
   env?: NodeJS.ProcessEnv
 }
@@ -32,8 +34,10 @@ export function createDashboardServer(
 ): DashboardServer {
   const env = options.env ?? process.env
   const notifications = options.notifications ?? new NotificationStore()
+  const approvals = options.approvals ?? new ApprovalStore()
   const app = express()
-  app.use(cors())
+  // Browsers may call the API only from the dashboard itself (or the Vite dev server) on this machine
+  app.use(cors({ origin: (origin, cb) => cb(null, !origin || isLocalOrigin(origin)) }))
   const broadcaster = new Broadcaster(engine)
 
   // ---- Webhooks (raw body, needed for signature checks — must come before express.json) ----
@@ -94,6 +98,43 @@ export function createDashboardServer(
   app.get('/api/notifications', (req, res) => {
     const limit = Math.min(parseInt(String(req.query.limit ?? '50')) || 50, 200)
     res.json(notifications.list({ unreadOnly: req.query.unread === '1', limit }))
+  })
+
+  // Approvals: requests are created by the MCP server process, so the dashboard polls this list
+  app.get('/api/approvals', (req, res) => {
+    const status = req.query.status === 'all' ? undefined : 'pending'
+    res.json(approvals.list({ status, limit: 50 }))
+  })
+
+  // Deciding an approval runs a real push/PR/message: only from this machine, and never from another site's page
+  app.use('/api/approvals/:id', (req, res, next) => {
+    const origin = req.header('origin')
+    if (!isLoopback(req.socket.remoteAddress) || (origin && !isLocalOrigin(origin))) {
+      res.status(403).json({ error: 'approvals can only be decided from this machine' })
+      return
+    }
+    next()
+  })
+
+  app.post('/api/approvals/:id/approve', async (req, res) => {
+    try {
+      const a = await approveAndRun(req.params.id, approvals)
+      broadcaster.broadcast({ type: 'approval', approval: a })
+      res.json(a)
+    } catch (e) {
+      res.status(409).json({ error: (e as Error).message })
+    }
+  })
+
+  app.post('/api/approvals/:id/reject', (req, res) => {
+    try {
+      const { reason } = (req.body ?? {}) as { reason?: string }
+      const a = rejectApproval(req.params.id, reason, approvals)
+      broadcaster.broadcast({ type: 'approval', approval: a })
+      res.json(a)
+    } catch (e) {
+      res.status(409).json({ error: (e as Error).message })
+    }
   })
 
   app.post('/api/notifications/read', (req, res) => {
@@ -167,5 +208,18 @@ export function createDashboardServer(
     url: `http://localhost:${port}`,
     httpServer,
     close: () => { wss.close(); httpServer.close() },
+  }
+}
+
+function isLoopback(addr?: string): boolean {
+  return !!addr && (addr === '::1' || addr.startsWith('127.') || addr === '::ffff:127.0.0.1')
+}
+
+function isLocalOrigin(origin: string): boolean {
+  try {
+    const h = new URL(origin).hostname
+    return h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
+  } catch {
+    return false
   }
 }

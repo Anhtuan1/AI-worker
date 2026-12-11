@@ -2,10 +2,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { handleFsRead, handleFsWrite } from './tools/filesystem.js'
-import { handleGithubPush, handleGithubPr, handleGithubReadFile } from './tools/github.js'
-import { handleJiraRead, handleJiraCreate } from './tools/jira.js'
+import { handleGithubReadFile } from './tools/github.js'
+import { handleJiraRead } from './tools/jira.js'
 import { handleFigmaRead } from './tools/figma.js'
-import { handleSlackSend } from './tools/slack.js'
+import { gatedCall, ApprovalStore } from './approvals/index.js'
 import { handleQuestionAsk } from './tools/question.js'
 import { NotificationStore } from './tools/notifications.js'
 
@@ -47,10 +47,7 @@ export function createMcpServer(): McpServer {
       message: z.string(),
       files: z.array(z.object({ path: z.string(), content: z.string() })),
     },
-    (params) => run(async () => {
-      const r = await handleGithubPush(params)
-      return `Pushed ${r.sha.slice(0, 7)} to ${params.branch}${r.createdBranch ? ' (new branch)' : ''}: ${r.url}`
-    })
+    (params) => run(async () => (await gatedCall('github_push', params)).text)
   )
 
   server.tool(
@@ -63,10 +60,7 @@ export function createMcpServer(): McpServer {
       base: z.string(),
       draft: z.boolean().optional(),
     },
-    (params) => run(async () => {
-      const r = await handleGithubPr(params)
-      return `PR #${r.number}: ${r.url}`
-    })
+    (params) => run(async () => (await gatedCall('github_pr', params)).text)
   )
 
   server.tool(
@@ -82,10 +76,7 @@ export function createMcpServer(): McpServer {
   server.tool(
     'jira_create',
     { projectKey: z.string(), title: z.string(), description: z.string(), issueType: z.string().optional() },
-    (params) => run(async () => {
-      const r = await handleJiraCreate(params)
-      return `Created: ${r.id} — ${r.url}`
-    })
+    (params) => run(async () => (await gatedCall('jira_create', params)).text)
   )
 
   server.tool('figma_read', { file: z.string().describe('Figma file key or URL') }, ({ file }) =>
@@ -95,9 +86,16 @@ export function createMcpServer(): McpServer {
   server.tool(
     'slack_send',
     { channel: z.string(), text: z.string(), threadTs: z.string().optional() },
-    (params) => run(async () => {
-      const r = await handleSlackSend(params)
-      return `Sent to ${r.channel} (ts ${r.ts})`
+    (params) => run(async () => (await gatedCall('slack_send', params)).text)
+  )
+
+  server.tool(
+    'approval_status',
+    { id: z.string().describe('Approval id (or its first 8 characters) returned by an external write tool') },
+    ({ id }) => run(() => {
+      const a = new ApprovalStore().get(id)
+      if (!a) throw new Error(`No approval request matches "${id}"`)
+      return JSON.stringify({ id: a.id, tool: a.tool, summary: a.summary, status: a.status, result: a.result }, null, 2)
     })
   )
 

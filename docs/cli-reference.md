@@ -82,6 +82,18 @@ ai-worker notifications --read     # show, then mark read
 ai-worker notifications --status   # which integrations are configured
 ```
 
+## ai-worker approvals
+
+Review writes that leave the machine (push, PR, Jira create, Slack send). See [integrations.md](integrations.md#writes-that-leave-the-machine--approval-gate).
+
+```bash
+ai-worker approvals                     # pending
+ai-worker approvals --all               # with history
+ai-worker approvals --show <id>         # full parameters
+ai-worker approvals approve <id>        # run it now
+ai-worker approvals reject <id> -r "reason"
+```
+
 ## ai-worker serve
 
 Run the dashboard and the webhook receiver without a pipeline. See [collaboration.md](collaboration.md).

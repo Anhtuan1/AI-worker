@@ -15,8 +15,11 @@ AI-Worker includes a built-in MCP (Model Context Protocol) server that exposes i
 | `jira_create` | Create a Jira ticket | `projectKey, title, description, issueType?` |
 | `figma_read` | Pages and frames of a Figma file | `file` (key or URL) |
 | `slack_send` | Post a Slack message | `channel, text, threadTs?` |
+| `approval_status` | Outcome of a held external write | `id` |
 | `notifications_list` | Recent team notifications from webhooks | `unreadOnly?, limit?` |
 | `question_ask` | Queue a question for the user | `agentId, question, context, priority` |
+
+`github_push`, `github_pr`, `jira_create` and `slack_send` wait for human approval before running (see [integrations.md](integrations.md#writes-that-leave-the-machine--approval-gate)).
 
 Integration tools need credentials in `.env` (see [integrations.md](integrations.md)). When credentials are missing or the service refuses, the tool returns an MCP error result and the server keeps running.
 

@@ -5,7 +5,7 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import type { AddressInfo } from 'net'
 import { EventEmitter } from 'events'
-import { NotificationStore } from '@ai-worker/mcp-server'
+import { NotificationStore, ApprovalStore } from '@ai-worker/mcp-server'
 import { verifyHubSignature, parseGithubEvent, parseJiraEvent, parseFigmaEvent } from './webhooks.js'
 import { createDashboardServer, type DashboardServer } from './server.js'
 
@@ -70,13 +70,16 @@ describe('webhook endpoints', () => {
   let server: DashboardServer
   let base: string
   let store: NotificationStore
+  let approvals: ApprovalStore
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'ai-worker-hook-'))
     store = new NotificationStore(join(dir, 'n.db'))
+    approvals = new ApprovalStore(join(dir, 'a.db'))
     const engine = Object.assign(new EventEmitter(), { getState: () => null, pause() {}, resume() {} })
     server = createDashboardServer(engine as any, 0, undefined, {
       notifications: store,
+      approvals,
       env: { GITHUB_WEBHOOK_SECRET: 'hook-secret', FIGMA_WEBHOOK_PASSCODE: 'pc' },
     })
     await new Promise((r) => server.httpServer.once('listening', r))
@@ -128,5 +131,33 @@ describe('webhook endpoints', () => {
     const s = await (await fetch(`${base}/api/integrations`)).json()
     expect(JSON.stringify(s)).not.toContain('hook-secret')
     expect(s.find((i: any) => i.id === 'github')).toMatchObject({ connected: false, webhookSecured: true })
+  })
+
+  it('lists pending approvals and refuses decisions from another site', async () => {
+    const a = approvals.create({ tool: 'slack_send', params: { channel: 'c', text: 't' }, summary: 'Post' })
+    const list = await (await fetch(`${base}/api/approvals`)).json()
+    expect(list.map((x: any) => x.id)).toEqual([a.id])
+
+    const evil = await fetch(`${base}/api/approvals/${a.id}/approve`, { method: 'POST', headers: { Origin: 'https://evil.example' } })
+    expect(evil.status).toBe(403)
+    expect(approvals.get(a.id)!.status).toBe('pending')
+  })
+
+  it('rejects an approval from the local dashboard', async () => {
+    const a = approvals.create({ tool: 'slack_send', params: { channel: 'c', text: 't' }, summary: 'Post' })
+    const res = await fetch(`${base}/api/approvals/${a.id}/reject`, {
+      method: 'POST', headers: { Origin: 'http://localhost:4000', 'Content-Type': 'application/json' }, body: '{"reason":"no"}',
+    })
+    expect(res.status).toBe(200)
+    expect(approvals.get(a.id)).toMatchObject({ status: 'rejected', result: 'no' })
+    const again = await fetch(`${base}/api/approvals/${a.id}/reject`, { method: 'POST' })
+    expect(again.status).toBe(409)
+  })
+
+  it('does not grant CORS to other sites', async () => {
+    const res = await fetch(`${base}/api/approvals`, { headers: { Origin: 'https://evil.example' } })
+    expect(res.headers.get('access-control-allow-origin')).toBeNull()
+    const ok = await fetch(`${base}/api/approvals`, { headers: { Origin: 'http://localhost:5173' } })
+    expect(ok.headers.get('access-control-allow-origin')).toBe('http://localhost:5173')
   })
 })

@@ -24,18 +24,21 @@ export class SidebarLeft {
   private onShowQuestions: () => void
   private onSelectAgent: (id: AgentId) => void
   private onMarkRead: () => void
+  private onDecide: (id: string, decision: 'approve' | 'reject') => void
 
   constructor(
     el: HTMLElement,
     state: DashboardState,
     onShowQuestions: () => void,
     onSelectAgent: (id: AgentId) => void,
-    onMarkRead: () => void = () => {}
+    onMarkRead: () => void = () => {},
+    onDecide: (id: string, decision: 'approve' | 'reject') => void = () => {}
   ) {
     this.el = el
     this.onShowQuestions = onShowQuestions
     this.onSelectAgent = onSelectAgent
     this.onMarkRead = onMarkRead
+    this.onDecide = onDecide
     this.render(state)
     state.subscribe(() => this.render(state))
   }
@@ -78,6 +81,25 @@ export class SidebarLeft {
         </h4>
         ${qCount > 0 ? `<div class="text-orange" style="font-size:9px">${qCount} pending — click to answer</div>` : '<div class="text-dim" style="font-size:9px">No pending questions</div>'}
       </div>
+
+      <!-- Approvals: external writes waiting for a person -->
+      ${state.approvals.length ? `
+      <div class="sidebar-section">
+        <h4 style="display:flex;align-items:center">
+          Approvals
+          <span class="question-badge">${state.approvals.length}</span>
+        </h4>
+        ${state.approvals.map((a) => `
+          <div class="history-item">
+            <div class="history-title">${escapeHtml(a.summary)}</div>
+            <div class="history-time">${escapeHtml(a.tool)}${a.requestedBy ? ' · ' + escapeHtml(a.requestedBy) : ''} · ${new Date(a.createdAt).toLocaleTimeString()}</div>
+            <div style="display:flex;gap:6px;margin-top:4px">
+              <span class="hbadge hbadge-done" style="cursor:pointer" data-approve="${escapeHtml(a.id)}">✓ approve</span>
+              <span class="hbadge hbadge-fail" style="cursor:pointer" data-reject="${escapeHtml(a.id)}">✗ reject</span>
+            </div>
+          </div>
+        `).join('')}
+      </div>` : ''}
 
       <!-- Integrations -->
       <div class="sidebar-section">
@@ -138,6 +160,10 @@ export class SidebarLeft {
     })
     this.el.querySelector('#questions-toggle')?.addEventListener('click', this.onShowQuestions)
     this.el.querySelector('#notif-read')?.addEventListener('click', this.onMarkRead)
+    this.el.querySelectorAll<HTMLElement>('[data-approve]').forEach((el) =>
+      el.addEventListener('click', () => this.onDecide(el.dataset.approve!, 'approve')))
+    this.el.querySelectorAll<HTMLElement>('[data-reject]').forEach((el) =>
+      el.addEventListener('click', () => this.onDecide(el.dataset.reject!, 'reject')))
   }
 }
 

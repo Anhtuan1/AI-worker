@@ -17,6 +17,7 @@ import { mcpServerCommand } from './commands/mcp-server.js'
 import { projectsCommand } from './commands/projects.js'
 import { serveCommand } from './commands/serve.js'
 import { checkAiCommand } from './commands/check-ai.js'
+import { approvalsCommand } from './commands/approvals.js'
 
 const program = new Command()
   .name('ai-worker')
@@ -33,5 +34,6 @@ program.addCommand(mcpServerCommand())
 program.addCommand(projectsCommand())
 program.addCommand(serveCommand())
 program.addCommand(checkAiCommand())
+program.addCommand(approvalsCommand())
 
 program.parse()

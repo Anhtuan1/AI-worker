@@ -1,5 +1,5 @@
 // dashboard/src/state.ts
-import type { PipelineState, AgentId, PendingQuestion, TeamNotification, IntegrationStatus } from '../../packages/shared/src/types.js'
+import type { PipelineState, AgentId, PendingQuestion, TeamNotification, IntegrationStatus, ApprovalRequest } from '../../packages/shared/src/types.js'
 
 type Listener = () => void
 
@@ -9,6 +9,7 @@ export class DashboardState {
   pendingQuestions: PendingQuestion[] = []
   notifications: TeamNotification[] = []
   integrations: IntegrationStatus[] = []
+  approvals: ApprovalRequest[] = []
   private listeners = new Set<Listener>()
 
   update(patch: Partial<DashboardState>): void {

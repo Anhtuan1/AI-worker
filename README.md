@@ -174,7 +174,9 @@ Add to Claude Desktop config (`~/Library/Application Support/Claude/claude_deskt
 }
 ```
 
-**Available tools:** `fs_read`, `fs_write`, `github_push`, `github_pr`, `github_read_file`, `jira_read`, `jira_create`, `figma_read`, `slack_send`, `notifications_list`, `question_ask`
+**Available tools:** `fs_read`, `fs_write`, `github_push`, `github_pr`, `github_read_file`, `jira_read`, `jira_create`, `figma_read`, `slack_send`, `notifications_list`, `approval_status`, `question_ask`
+
+Pushes, PRs, Jira tickets and Slack messages wait for your approval (`ai-worker approvals` or the dashboard).
 
 ## CLI Reference
 
@@ -197,6 +199,7 @@ ai-worker mcp-server   Start MCP server (stdio mode)
 ai-worker notifications Show team notifications (--all, --read, --status)
 ai-worker serve        Dashboard + webhook receiver without a pipeline
 ai-worker check-ai     Send a test prompt (checks API key / AI proxy)
+ai-worker approvals    Approve or reject held pushes, PRs, tickets, messages
 ```
 
 ## Integrations
@@ -215,7 +218,8 @@ Setup: [docs/integrations.md](docs/integrations.md) · Webhooks and team notific
 - **Plan 1 (current):** Core backend — MCP server, 6 agents, pipeline engine, CLI ✅
 - **Plan 2:** Web dashboard — circuit-board canvas, real-time terminal panels, drag-and-drop ✅
 - **Plan 3:** Integrations — real GitHub/Jira/Figma/Slack API, collaboration webhooks, team notifications, AI proxy ✅
-- **Next:** human gate for external writes, job contract (`company.ops`), event-driven PM — see `docs/research/04-gaps-vs-spec.md`
+- **Approval gate** for external writes ✅
+- **Next:** trade presets (software, design, video, accounting, finance…), job contract (`company.ops`), event-driven PM — see `docs/research/04-gaps-vs-spec.md`
 
 ## Project Structure
 

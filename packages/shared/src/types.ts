@@ -99,3 +99,20 @@ export interface IntegrationStatus {
   /** Env vars still missing for the API side */
   missing: string[]
 }
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'executed' | 'failed'
+
+/** A write that leaves the machine (push, PR, ticket, message), held until a person decides. */
+export interface ApprovalRequest {
+  id: string
+  tool: string
+  params: Record<string, unknown>
+  /** One line a person can judge without opening params */
+  summary: string
+  requestedBy?: string
+  status: ApprovalStatus
+  createdAt: number
+  decidedAt?: number
+  /** Tool output after execution, or the error */
+  result?: string
+}

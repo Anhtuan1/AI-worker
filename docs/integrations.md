@@ -78,6 +78,30 @@ The Figma REST API cannot edit file content. `figma_write` needs a plugin and is
 
 Incoming webhooks are covered in [collaboration.md](collaboration.md).
 
-## Writes that leave the machine
+## Writes that leave the machine — approval gate
 
-`github_push`, `github_pr`, `jira_create` and `slack_send` change things other people see. Give these tools only to agents that need them (`tools` in the agent config). A human approval step for external writes is the next item after Plan 3.
+`github_push`, `github_pr`, `jira_create` and `slack_send` change things other people see. By default they **do not run** when called. Each call becomes an approval request, and the tool answers:
+
+```
+Not executed yet — waiting for human approval (id 1c230e49): Open PR in o/r: feature → main — "Add login"
+```
+
+Decide in the CLI or in the dashboard (left sidebar, **Approvals**, refreshed every 5 s):
+
+```bash
+ai-worker approvals                       # pending requests
+ai-worker approvals --show 1c230e49       # full parameters (files, message body)
+ai-worker approvals approve 1c230e49      # runs the call now, stores the result
+ai-worker approvals reject 1c230e49 -r "wrong branch"
+ai-worker approvals --all                 # history: executed / failed / rejected
+```
+
+The agent or MCP client reads the outcome with the `approval_status` tool. A request runs at most once: approving an already-decided request fails.
+
+To skip the gate for chosen tools, set `AI_WORKER_AUTO_APPROVE` (comma list, or `*` for all):
+
+```bash
+AI_WORKER_AUTO_APPROVE=slack_send
+```
+
+The dashboard accepts approve/reject only from this machine. Requests from another host, or from a page on another site, get `403`. The API grants CORS only to `localhost` origins.

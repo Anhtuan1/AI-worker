@@ -42,7 +42,7 @@ docs/integrations.md, docs/collaboration.md
 
 ## Next (not in Plan 3)
 
-1. Human gate for `external_write` tools (push, PR, Jira create, Slack send): queue a high-priority question and run only after approval.
+1. ~~Human gate for `external_write` tools~~ — done: `ApprovalStore` + `gatedCall`, `ai-worker approvals`, dashboard panel, `approval_status` tool.
 2. Job contract and shared artifacts (`company.ops`).
 3. Event-driven PM: a push or PR notification triggers a review job.
 4. `figma_write` via plugin on a draft page.

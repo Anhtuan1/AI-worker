@@ -7,7 +7,7 @@ import { TerminalPanels } from './terminal-panels.js'
 import { SidebarLeft } from './sidebar-left.js'
 import { SidebarRight } from './sidebar-right.js'
 import { QuestionPanel } from './question-panel.js'
-import type { AgentId, PendingQuestion, TeamNotification, IntegrationStatus } from '../../packages/shared/src/types.js'
+import type { AgentId, PendingQuestion, TeamNotification, IntegrationStatus, ApprovalRequest } from '../../packages/shared/src/types.js'
 
 // ---- Determine WS URL ----
 const wsPort = new URLSearchParams(window.location.search).get('port') ?? window.location.port ?? '4000'
@@ -31,6 +31,20 @@ const _sidebarLeft   = new SidebarLeft(
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
     }).catch(() => {})
     state.markNotificationsRead(null)
+  },
+  (id: string, decision: 'approve' | 'reject') => {
+    const label = decision === 'approve' ? 'Approve and run this now?' : 'Reject this request?'
+    if (!confirm(label)) return
+    fetch(`${apiBase}/api/approvals/${encodeURIComponent(id)}/${decision}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    })
+      .then(async (r) => {
+        const body = await r.json() as ApprovalRequest & { error?: string }
+        if (!r.ok) alert(body.error ?? 'Request failed')
+        else if (body.status === 'failed') alert(`Ran but failed: ${body.result ?? ''}`)
+      })
+      .catch(() => alert('Server unreachable'))
+      .finally(loadApprovals)
   }
 )
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -115,6 +129,21 @@ Promise.all([
 ]).then(([integrations, notifications]) => {
   state.update({ integrations, notifications })
 }).catch(() => { /* server without Plan 3 endpoints — keep defaults */ })
+
+ws.on('approval', () => loadApprovals())
+
+// Approval requests come from the MCP server process (separate from this server), so poll
+function loadApprovals(): void {
+  fetch(`${apiBase}/api/approvals`)
+    .then((r) => r.json() as Promise<ApprovalRequest[]>)
+    .then((approvals) => {
+      const same = approvals.length === state.approvals.length && approvals.every((a, i) => a.id === state.approvals[i]?.id)
+      if (!same) state.update({ approvals })
+    })
+    .catch(() => {})
+}
+loadApprovals()
+setInterval(loadApprovals, 5000)
 
 // ---- Connect ----
 ws.connect()
