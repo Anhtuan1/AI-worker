@@ -316,3 +316,9 @@ ai-worker/
 - Paid tier / billing
 - Video rendering (script generation only in v1)
 - Real-time collaborative editing of pipeline configs
+
+---
+
+## Related research
+
+This spec is the platform kernel. It is not the full operating model of a one-member company. Trades differ by the kind of hand an agent needs: software can live in a repo, design needs Figma edits, a pointer on the canvas, and a video timeline, accounting needs a ledger. Before adding a preset, an agent, or a tool, read `docs/research/README.md`.
