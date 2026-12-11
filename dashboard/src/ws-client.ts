@@ -1,0 +1,50 @@
+// dashboard/src/ws-client.ts
+
+type Handler = (data: unknown) => void
+
+export class WsClient {
+  private ws: WebSocket | null = null
+  private handlers = new Map<string, Set<Handler>>()
+  private url: string
+  private reconnectDelay = 1000
+
+  constructor(url: string) {
+    this.url = url
+  }
+
+  connect(): void {
+    this.ws = new WebSocket(this.url)
+
+    this.ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data as string) as { type: string }
+        const handlers = this.handlers.get(msg.type)
+        if (handlers) handlers.forEach((h) => h(msg))
+      } catch { /* ignore malformed */ }
+    }
+
+    this.ws.onclose = () => {
+      setTimeout(() => this.connect(), this.reconnectDelay)
+    }
+
+    this.ws.onerror = () => {
+      this.ws?.close()
+    }
+  }
+
+  on(type: string, handler: Handler): () => void {
+    if (!this.handlers.has(type)) this.handlers.set(type, new Set())
+    this.handlers.get(type)!.add(handler)
+    return () => this.handlers.get(type)?.delete(handler)
+  }
+
+  send(msg: object): void {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(msg))
+    }
+  }
+
+  pause(): void  { this.send({ type: 'pause' }) }
+  resume(): void { this.send({ type: 'resume' }) }
+  answer(id: string, answer: string): void { this.send({ type: 'answer', id, answer }) }
+}
