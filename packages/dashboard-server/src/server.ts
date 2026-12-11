@@ -22,14 +22,6 @@ export function createDashboardServer(
   app.use(cors())
   app.use(express.json())
 
-  // Serve built dashboard if staticDir provided
-  if (staticDir) {
-    app.use(express.static(staticDir))
-    app.get('*', (_, res) => res.sendFile('index.html', { root: staticDir }))
-  } else {
-    app.get('/', (_, res) => res.send('<p>Dashboard not built. Run: pnpm --filter dashboard build</p>'))
-  }
-
   // REST: get pending questions
   app.get('/api/questions', (_, res) => {
     res.json(listPendingQuestions())
@@ -45,6 +37,14 @@ export function createDashboardServer(
     answerQuestion(id, answer)
     res.json({ ok: true })
   })
+
+  // Serve built dashboard if staticDir provided (SPA fallback must come AFTER REST routes)
+  if (staticDir) {
+    app.use(express.static(staticDir))
+    app.get('*', (_, res) => res.sendFile('index.html', { root: staticDir }))
+  } else {
+    app.get('/', (_, res) => res.send('<p>Dashboard not built. Run: pnpm --filter dashboard build</p>'))
+  }
 
   const httpServer = createServer(app)
   const wss = new WebSocketServer({ server: httpServer })
@@ -85,6 +85,6 @@ export function createDashboardServer(
   return {
     port,
     url: `http://localhost:${port}`,
-    close: () => httpServer.close(),
+    close: () => { wss.close(); httpServer.close() },
   }
 }

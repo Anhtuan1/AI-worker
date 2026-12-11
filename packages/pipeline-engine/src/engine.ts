@@ -74,6 +74,7 @@ export class PipelineEngine extends EventEmitter {
         } catch (err) {
           if (attempts >= maxRetries) {
             this.stateManager.setPipelineStatus('error')
+            this.emit('pipelineStatus', { status: 'error' })
             this.emit('error', { agentId: agent.config.id, error: String(err) })
             throw err
           }
@@ -84,6 +85,7 @@ export class PipelineEngine extends EventEmitter {
     }
 
     this.stateManager.setPipelineStatus('done')
+    this.emit('pipelineStatus', { status: 'done' })
     this.emit('done', { outputs })
   }
 
