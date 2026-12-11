@@ -7,11 +7,12 @@ import { TerminalPanels } from './terminal-panels.js'
 import { SidebarLeft } from './sidebar-left.js'
 import { SidebarRight } from './sidebar-right.js'
 import { QuestionPanel } from './question-panel.js'
-import type { AgentId, PendingQuestion } from '../../../packages/shared/src/types.js'
+import type { AgentId, PendingQuestion, TeamNotification, IntegrationStatus } from '../../packages/shared/src/types.js'
 
 // ---- Determine WS URL ----
 const wsPort = new URLSearchParams(window.location.search).get('port') ?? window.location.port ?? '4000'
 const wsUrl = `ws://${window.location.hostname}:${wsPort}`
+const apiBase = `${window.location.protocol}//${window.location.hostname}:${wsPort}`
 
 const ws = new WsClient(wsUrl)
 const state = new DashboardState()
@@ -24,7 +25,13 @@ const questionPanel  = new QuestionPanel(document.getElementById('question-panel
 const _sidebarLeft   = new SidebarLeft(
   document.getElementById('sidebar-left')!, state,
   () => questionPanel.toggle(),
-  (id: AgentId) => state.update({ selectedAgent: id })
+  (id: AgentId) => state.update({ selectedAgent: id }),
+  () => {
+    fetch(`${apiBase}/api/notifications/read`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    }).catch(() => {})
+    state.markNotificationsRead(null)
+  }
 )
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const _canvas = new Canvas(
@@ -92,6 +99,22 @@ ws.on('question', (msg: any) => {
 ws.on('questionAnswered', (msg: any) => {
   state.removeQuestion((msg as any).id)
 })
+
+ws.on('notification', (msg: any) => {
+  state.addNotification(msg.notification as TeamNotification)
+})
+
+ws.on('notificationsRead', (msg: any) => {
+  state.markNotificationsRead(msg.id ?? null)
+})
+
+// ---- Initial REST data ----
+Promise.all([
+  fetch(`${apiBase}/api/integrations`).then((r) => r.json() as Promise<IntegrationStatus[]>),
+  fetch(`${apiBase}/api/notifications?limit=20`).then((r) => r.json() as Promise<TeamNotification[]>),
+]).then(([integrations, notifications]) => {
+  state.update({ integrations, notifications })
+}).catch(() => { /* server without Plan 3 endpoints — keep defaults */ })
 
 // ---- Connect ----
 ws.connect()

@@ -2,9 +2,23 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { handleFsRead, handleFsWrite } from './tools/filesystem.js'
-import { handleGithubPush, handleGithubPr } from './tools/github.js'
+import { handleGithubPush, handleGithubPr, handleGithubReadFile } from './tools/github.js'
 import { handleJiraRead, handleJiraCreate } from './tools/jira.js'
+import { handleFigmaRead } from './tools/figma.js'
+import { handleSlackSend } from './tools/slack.js'
 import { handleQuestionAsk } from './tools/question.js'
+import { NotificationStore } from './tools/notifications.js'
+
+type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean }
+
+/** Run a tool body; integration failures come back as an MCP error result instead of crashing the server. */
+async function run(fn: () => Promise<string> | string): Promise<ToolResult> {
+  try {
+    return { content: [{ type: 'text' as const, text: await fn() }] }
+  } catch (e) {
+    return { content: [{ type: 'text' as const, text: (e as Error).message }], isError: true }
+  }
+}
 
 export function createMcpServer(): McpServer {
   const server = new McpServer({
@@ -28,44 +42,69 @@ export function createMcpServer(): McpServer {
   server.tool(
     'github_push',
     {
-      repo: z.string(),
+      repo: z.string().describe('owner/name'),
       branch: z.string(),
       message: z.string(),
       files: z.array(z.object({ path: z.string(), content: z.string() })),
     },
-    async (params) => {
-      const result = await handleGithubPush(params)
-      return { content: [{ type: 'text' as const, text: `Pushed: ${result.sha}` }] }
-    }
+    (params) => run(async () => {
+      const r = await handleGithubPush(params)
+      return `Pushed ${r.sha.slice(0, 7)} to ${params.branch}${r.createdBranch ? ' (new branch)' : ''}: ${r.url}`
+    })
   )
 
   server.tool(
     'github_pr',
     {
-      repo: z.string(),
+      repo: z.string().describe('owner/name'),
       title: z.string(),
       body: z.string(),
       head: z.string(),
       base: z.string(),
+      draft: z.boolean().optional(),
     },
-    async (params) => {
-      const result = await handleGithubPr(params)
-      return { content: [{ type: 'text' as const, text: `PR: ${result.url}` }] }
-    }
+    (params) => run(async () => {
+      const r = await handleGithubPr(params)
+      return `PR #${r.number}: ${r.url}`
+    })
   )
 
-  server.tool('jira_read', { ticketId: z.string() }, async ({ ticketId }) => {
-    const ticket = await handleJiraRead({ ticketId })
-    return { content: [{ type: 'text' as const, text: JSON.stringify(ticket, null, 2) }] }
-  })
+  server.tool(
+    'github_read_file',
+    { repo: z.string().describe('owner/name'), path: z.string(), ref: z.string().optional() },
+    (params) => run(() => handleGithubReadFile(params))
+  )
+
+  server.tool('jira_read', { ticketId: z.string() }, ({ ticketId }) =>
+    run(async () => JSON.stringify(await handleJiraRead({ ticketId }), null, 2))
+  )
 
   server.tool(
     'jira_create',
-    { projectKey: z.string(), title: z.string(), description: z.string() },
-    async (params) => {
-      const result = await handleJiraCreate(params)
-      return { content: [{ type: 'text' as const, text: `Created: ${result.id} — ${result.url}` }] }
-    }
+    { projectKey: z.string(), title: z.string(), description: z.string(), issueType: z.string().optional() },
+    (params) => run(async () => {
+      const r = await handleJiraCreate(params)
+      return `Created: ${r.id} — ${r.url}`
+    })
+  )
+
+  server.tool('figma_read', { file: z.string().describe('Figma file key or URL') }, ({ file }) =>
+    run(async () => JSON.stringify(await handleFigmaRead({ file }), null, 2))
+  )
+
+  server.tool(
+    'slack_send',
+    { channel: z.string(), text: z.string(), threadTs: z.string().optional() },
+    (params) => run(async () => {
+      const r = await handleSlackSend(params)
+      return `Sent to ${r.channel} (ts ${r.ts})`
+    })
+  )
+
+  server.tool(
+    'notifications_list',
+    { unreadOnly: z.boolean().optional(), limit: z.number().int().positive().max(200).optional() },
+    (params) => run(() => JSON.stringify(new NotificationStore().list(params), null, 2))
   )
 
   server.tool(

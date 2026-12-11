@@ -1,15 +1,12 @@
+import { GithubClient } from '../integrations/github.js'
+
 export async function handleGithubPush(params: {
   repo: string
   branch: string
   message: string
   files: Array<{ path: string; content: string }>
-}): Promise<{ sha: string }> {
-  if (!process.env.GITHUB_TOKEN) {
-    throw new Error('GITHUB_TOKEN not set in environment')
-  }
-  // Stub: real implementation added in Plan 3
-  console.log('[github] push stub called:', params.repo, params.branch)
-  return { sha: 'stub-sha' }
+}): Promise<{ sha: string; url: string; createdBranch: boolean }> {
+  return GithubClient.fromEnv().push(params)
 }
 
 export async function handleGithubPr(params: {
@@ -18,10 +15,11 @@ export async function handleGithubPr(params: {
   body: string
   head: string
   base: string
-}): Promise<{ url: string }> {
-  if (!process.env.GITHUB_TOKEN) {
-    throw new Error('GITHUB_TOKEN not set in environment')
-  }
-  console.log('[github] pr stub called:', params.title)
-  return { url: `https://github.com/${params.repo}/pull/stub` }
+  draft?: boolean
+}): Promise<{ number: number; url: string }> {
+  return GithubClient.fromEnv().createPr(params)
+}
+
+export async function handleGithubReadFile(params: { repo: string; path: string; ref?: string }): Promise<string> {
+  return GithubClient.fromEnv().readFile(params)
 }

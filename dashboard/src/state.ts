@@ -1,5 +1,5 @@
 // dashboard/src/state.ts
-import type { PipelineState, AgentId, PendingQuestion } from '../../../packages/shared/src/types.js'
+import type { PipelineState, AgentId, PendingQuestion, TeamNotification, IntegrationStatus } from '../../packages/shared/src/types.js'
 
 type Listener = () => void
 
@@ -7,6 +7,8 @@ export class DashboardState {
   pipeline: PipelineState | null = null
   selectedAgent: AgentId | null = null
   pendingQuestions: PendingQuestion[] = []
+  notifications: TeamNotification[] = []
+  integrations: IntegrationStatus[] = []
   private listeners = new Set<Listener>()
 
   update(patch: Partial<DashboardState>): void {
@@ -33,6 +35,18 @@ export class DashboardState {
 
   removeQuestion(id: string): void {
     this.pendingQuestions = this.pendingQuestions.filter((q) => q.id !== id)
+    this.notify()
+  }
+
+  addNotification(n: TeamNotification): void {
+    if (this.notifications.some((x) => x.id === n.id)) return
+    this.notifications = [n, ...this.notifications].slice(0, 50)
+    this.notify()
+  }
+
+  markNotificationsRead(id: string | null): void {
+    const now = Date.now()
+    this.notifications = this.notifications.map((n) => (!id || n.id === id) && !n.readAt ? { ...n, readAt: now } : n)
     this.notify()
   }
 

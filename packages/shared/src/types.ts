@@ -73,3 +73,29 @@ export interface LLMResponse {
   content: string
   tokensUsed: number
 }
+
+export type IntegrationId = 'github' | 'jira' | 'figma' | 'slack'
+export type NotificationSource = IntegrationId
+
+export interface TeamNotification {
+  id: string
+  source: NotificationSource
+  event: string
+  title: string
+  detail: string
+  url?: string
+  actor?: string
+  createdAt: number
+  readAt?: number
+}
+
+export interface IntegrationStatus {
+  id: IntegrationId
+  name: string
+  /** API credentials present — MCP tools can call the real service */
+  connected: boolean
+  /** Webhook secret present — incoming events are signature-checked */
+  webhookSecured: boolean
+  /** Env vars still missing for the API side */
+  missing: string[]
+}

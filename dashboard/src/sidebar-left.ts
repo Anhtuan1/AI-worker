@@ -1,6 +1,6 @@
 // dashboard/src/sidebar-left.ts
 import type { DashboardState } from './state.js'
-import type { AgentId } from '../../../packages/shared/src/types.js'
+import type { AgentId } from '../../packages/shared/src/types.js'
 
 const AGENT_COLORS: Record<AgentId, string> = {
   pm: '#00ff88', po: '#a855f7', planner: '#00ccff',
@@ -11,14 +11,7 @@ const AGENT_EMOJIS: Record<AgentId, string> = {
   coder: '⚡', reviewer: '🔍', reporter: '📝',
 }
 
-const INTEGRATIONS = [
-  { name: 'GitHub', connected: false },
-  { name: 'Jira',   connected: false },
-  { name: 'Figma',  connected: false },
-  { name: 'Slack',  connected: false },
-  { name: 'Notion', connected: false },
-  { name: '+ More', connected: false },
-]
+const SOURCE_ICON: Record<string, string> = { github: '🐙', jira: '📌', figma: '🎨', slack: '💬' }
 
 const MOCK_HISTORY = [
   { title: 'Build auth module', time: 'Today 14:32', status: 'done' },
@@ -30,16 +23,19 @@ export class SidebarLeft {
   private el: HTMLElement
   private onShowQuestions: () => void
   private onSelectAgent: (id: AgentId) => void
+  private onMarkRead: () => void
 
   constructor(
     el: HTMLElement,
     state: DashboardState,
     onShowQuestions: () => void,
-    onSelectAgent: (id: AgentId) => void
+    onSelectAgent: (id: AgentId) => void,
+    onMarkRead: () => void = () => {}
   ) {
     this.el = el
     this.onShowQuestions = onShowQuestions
     this.onSelectAgent = onSelectAgent
+    this.onMarkRead = onMarkRead
     this.render(state)
     state.subscribe(() => this.render(state))
   }
@@ -47,6 +43,10 @@ export class SidebarLeft {
   private render(state: DashboardState): void {
     const agents = state.pipeline ? Object.entries(state.pipeline.agents) : []
     const qCount = state.pendingQuestions.length
+    const unread = state.notifications.filter((n) => !n.readAt).length
+    const integrations = state.integrations.length
+      ? state.integrations
+      : [{ id: 'github', name: 'GitHub', connected: false, webhookSecured: false, missing: [] }]
 
     this.el.innerHTML = `
       <!-- Workers -->
@@ -83,12 +83,31 @@ export class SidebarLeft {
       <div class="sidebar-section">
         <h4>Integrations</h4>
         <div class="integration-grid">
-          ${INTEGRATIONS.map((i) => `
-            <div class="integration-item ${i.connected ? 'connected' : ''}">
-              <div class="i-dot"></div>${i.name}
+          ${integrations.map((i) => `
+            <div class="integration-item ${i.connected ? 'connected' : ''}"
+                 title="${escapeHtml(i.connected ? 'API connected' + (i.webhookSecured ? ', webhook secured' : '') : 'Missing: ' + i.missing.join(', '))}">
+              <div class="i-dot"></div>${escapeHtml(i.name)}
             </div>
           `).join('')}
         </div>
+      </div>
+
+      <!-- Team notifications -->
+      <div class="sidebar-section">
+        <h4 style="display:flex;align-items:center">
+          Team
+          <span class="question-badge ${unread === 0 ? 'hidden' : ''}">${unread}</span>
+          ${unread ? '<span id="notif-read" class="text-dim" style="margin-left:auto;font-size:9px;cursor:pointer">mark read</span>' : ''}
+        </h4>
+        ${state.notifications.slice(0, 6).map((n) => `
+          <div class="history-item" style="${n.readAt ? 'opacity:.55' : ''}">
+            <div class="history-title">${SOURCE_ICON[n.source] ?? '•'} ${n.url && /^https:\/\//.test(n.url)
+              ? `<a href="${escapeHtml(n.url)}" target="_blank" rel="noopener" style="color:inherit">${escapeHtml(n.title)}</a>`
+              : escapeHtml(n.title)}</div>
+            ${n.detail ? `<div class="history-time">${escapeHtml(n.detail)}</div>` : ''}
+            <div class="history-time">${new Date(n.createdAt).toLocaleTimeString()}</div>
+          </div>
+        `).join('') || '<div class="text-dim" style="font-size:9px">No team activity yet</div>'}
       </div>
 
       <!-- History label -->
@@ -118,7 +137,12 @@ export class SidebarLeft {
       })
     })
     this.el.querySelector('#questions-toggle')?.addEventListener('click', this.onShowQuestions)
+    this.el.querySelector('#notif-read')?.addEventListener('click', this.onMarkRead)
   }
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 }
 
 function dotClass(status: string): string {
