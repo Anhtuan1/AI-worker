@@ -1,10 +1,32 @@
 import Anthropic from '@anthropic-ai/sdk'
+import OpenAI from 'openai'
 import type { LLMMessage, LLMResponse } from '@ai-worker/shared'
+import { resolveClaudeRoute } from './proxy-config.js'
 
 export const anthropicProvider = {
   providerName: 'anthropic' as const,
   async complete(model: string, messages: LLMMessage[]): Promise<LLMResponse> {
-    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
+    const route = resolveClaudeRoute()
+
+    if (route.kind === 'openai') {
+      // OpenAI-compatible AI proxy serving Claude models
+      const client = new OpenAI({ baseURL: route.baseURL, apiKey: route.apiKey })
+      const response = await client.chat.completions.create({
+        model,
+        max_tokens: 4096,
+        messages: messages.map((m) => ({ role: m.role, content: m.content })),
+      })
+      return {
+        content: response.choices[0]?.message.content ?? '',
+        tokensUsed: response.usage?.total_tokens ?? 0,
+      }
+    }
+
+    const client = new Anthropic({
+      baseURL: route.baseURL,
+      apiKey: route.apiKey ?? null,
+      authToken: route.authToken ?? null,
+    })
     const systemMsg = messages.find(m => m.role === 'system')
     const chatMessages = messages.filter(m => m.role !== 'system')
     const response = await client.messages.create({
@@ -13,10 +35,12 @@ export const anthropicProvider = {
       system: systemMsg?.content,
       messages: chatMessages.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content })),
     })
-    const content = response.content[0].type === 'text' ? response.content[0].text : ''
+    const content = response.content
+      .map((b) => (b.type === 'text' ? b.text : ''))
+      .join('')
     return {
       content,
-      tokensUsed: response.usage.input_tokens + response.usage.output_tokens,
+      tokensUsed: (response.usage?.input_tokens ?? 0) + (response.usage?.output_tokens ?? 0),
     }
   },
 }
