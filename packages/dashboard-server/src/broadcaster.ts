@@ -14,6 +14,8 @@ export class Broadcaster {
     engine.on('done', (data) => this.broadcast({ type: 'done', ...data }))
     engine.on('error', (data) => this.broadcast({ type: 'error', ...data }))
     engine.on('start', (state) => this.broadcast({ type: 'init', state }))
+    engine.on('paused',  () => this.broadcast({ type: 'pipelineStatus', status: 'paused' }))
+    engine.on('resumed', () => this.broadcast({ type: 'pipelineStatus', status: 'running' }))
   }
 
   addClient(ws: AnyWs): void {

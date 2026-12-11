@@ -34,6 +34,20 @@ export class Canvas {
   constructor(el: HTMLElement, state: DashboardState, onSelectAgent: (id: AgentId) => void) {
     this.el = el
     this.onSelectAgent = onSelectAgent
+    window.addEventListener('mousemove', (e) => {
+      if (!this.dragState) return
+      this.nodePositions.set(this.dragState.id, {
+        x: e.clientX - this.dragState.dx,
+        y: e.clientY - this.dragState.dy,
+      })
+      const node = this.el.querySelector(`[data-agent="${this.dragState.id}"]`) as HTMLElement
+      if (node) {
+        const p = this.nodePositions.get(this.dragState.id)!
+        node.style.left = `${p.x}px`
+        node.style.top  = `${p.y}px`
+      }
+    })
+    window.addEventListener('mouseup', () => { this.dragState = null })
     this.render(state)
     state.subscribe(() => this.render(state))
   }
@@ -117,7 +131,7 @@ export class Canvas {
           <div class="node-body">
             <div class="node-model">${a.status === 'running' ? '▶ running' : a.status}</div>
             <div class="node-log">
-              <div class="${a.status === 'running' ? 'active' : ''}">${shortLog || '—'}</div>
+              <div class="${a.status === 'running' ? 'active' : ''}">${escapeHtml(shortLog) || '—'}</div>
             </div>
           </div>
           <div class="node-footer">
@@ -150,23 +164,6 @@ export class Canvas {
       this.dragState = { id, dx: e.clientX - pos.x, dy: e.clientY - pos.y }
       e.preventDefault()
     })
-
-    window.addEventListener('mousemove', (e) => {
-      if (!this.dragState) return
-      this.nodePositions.set(this.dragState.id, {
-        x: e.clientX - this.dragState.dx,
-        y: e.clientY - this.dragState.dy,
-      })
-      // Re-render position only
-      const node = this.el.querySelector(`[data-agent="${this.dragState.id}"]`) as HTMLElement
-      if (node) {
-        const p = this.nodePositions.get(this.dragState.id)!
-        node.style.left = `${p.x}px`
-        node.style.top  = `${p.y}px`
-      }
-    })
-
-    window.addEventListener('mouseup', () => { this.dragState = null })
   }
 }
 
@@ -184,4 +181,8 @@ function statusIcon(status: AgentStatus): string {
   if (status === 'error')   return '✗'
   if (status === 'waiting') return '◐'
   return '○'
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
 }

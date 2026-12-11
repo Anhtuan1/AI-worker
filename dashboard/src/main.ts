@@ -10,7 +10,7 @@ import { QuestionPanel } from './question-panel.js'
 import type { AgentId, PendingQuestion } from '../../../packages/shared/src/types.js'
 
 // ---- Determine WS URL ----
-const wsPort = new URLSearchParams(window.location.search).get('port') ?? '4000'
+const wsPort = new URLSearchParams(window.location.search).get('port') ?? window.location.port ?? '4000'
 const wsUrl = `ws://${window.location.hostname}:${wsPort}`
 
 const ws = new WsClient(wsUrl)

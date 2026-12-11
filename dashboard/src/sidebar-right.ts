@@ -94,7 +94,7 @@ export class SidebarRight {
 
       <div class="output-preview">
         <label>LAST LOGS</label>
-        <div class="output-box">${lastOutput || '<span class="text-dim">No output yet</span>'}</div>
+        <div class="output-box">${lastOutput ? escapeHtml(lastOutput) : '<span class="text-dim">No output yet</span>'}</div>
       </div>
     `
   }
@@ -120,4 +120,8 @@ function progressPct(status: string): number {
   if (status === 'done')    return 100
   if (status === 'running') return 50
   return 0
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
 }
