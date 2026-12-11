@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500">
+  <defs>
+    <!-- Background gradient -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#060610;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#0a0a1e;stop-opacity:1" />
+    </linearGradient>
+
+    <!-- Neon green glow filter -->
+    <filter id="glowGreen" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Neon blue glow filter -->
+    <filter id="glowBlue" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Cyan glow -->
+    <filter id="glowCyan" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Soft glow for boxes -->
+    <filter id="boxGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Arrow marker green -->
+    <marker id="arrowGreen" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#00ff88" opacity="0.9"/>
+    </marker>
+
+    <!-- Arrow marker cyan -->
+    <marker id="arrowCyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#00ccff" opacity="0.9"/>
+    </marker>
+
+    <!-- Arrow marker blue -->
+    <marker id="arrowBlue" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0088ff" opacity="0.9"/>
+    </marker>
+
+    <!-- Grid pattern -->
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-width="0.3" opacity="0.07"/>
+    </pattern>
+
+    <!-- Box gradient CLI -->
+    <linearGradient id="cliGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0d2a1a;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#051a0f;stop-opacity:1" />
+    </linearGradient>
+
+    <!-- Box gradient Pipeline -->
+    <linearGradient id="pipeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0a1f2e;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#051525;stop-opacity:1" />
+    </linearGradient>
+
+    <!-- Box gradient MCP -->
+    <linearGradient id="mcpGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1a1030;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#100820;stop-opacity:1" />
+    </linearGradient>
+
+    <!-- Box gradient Agent -->
+    <linearGradient id="agentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0d1f35;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#081525;stop-opacity:1" />
+    </linearGradient>
+
+    <!-- Box gradient Shared -->
+    <linearGradient id="sharedGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#151a10;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#0d1008;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="900" height="500" fill="url(#bgGrad)"/>
+  <rect width="900" height="500" fill="url(#grid)"/>
+
+  <!-- Subtle radial glow in center -->
+  <radialGradient id="centerGlow" cx="50%" cy="50%" r="50%">
+    <stop offset="0%" style="stop-color:#00aaff;stop-opacity:0.04"/>
+    <stop offset="100%" style="stop-color:#00aaff;stop-opacity:0"/>
+  </radialGradient>
+  <rect width="900" height="500" fill="url(#centerGlow)"/>
+
+  <!-- Title -->
+  <text x="450" y="36" text-anchor="middle" font-family="'Courier New', monospace" font-size="14" font-weight="bold" fill="#00ff88" filter="url(#glowGreen)" letter-spacing="4">SYSTEM ARCHITECTURE</text>
+  <text x="450" y="54" text-anchor="middle" font-family="'Courier New', monospace" font-size="10" fill="#ffffff" opacity="0.35" letter-spacing="2">AI-WORKER MONOREPO — 5 PACKAGES</text>
+
+  <!-- ===== LAYER LABELS ===== -->
+  <text x="30" y="130" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.25" letter-spacing="2">ENTRY</text>
+  <text x="30" y="270" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.25" letter-spacing="2">CORE</text>
+  <text x="30" y="420" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.25" letter-spacing="2">RUNTIME</text>
+
+  <!-- Horizontal divider lines -->
+  <line x1="70" y1="155" x2="830" y2="155" stroke="#ffffff" stroke-width="0.5" opacity="0.08" stroke-dasharray="4,8"/>
+  <line x1="70" y1="305" x2="830" y2="305" stroke="#ffffff" stroke-width="0.5" opacity="0.08" stroke-dasharray="4,8"/>
+
+  <!-- ===== CONNECTION LINES (drawn before boxes so boxes appear on top) ===== -->
+
+  <!-- CLI → Pipeline Engine -->
+  <line x1="370" y1="148" x2="350" y2="218" stroke="#00ff88" stroke-width="1.5" opacity="0.7" marker-end="url(#arrowGreen)" stroke-dasharray="none"/>
+
+  <!-- CLI → MCP Server -->
+  <line x1="470" y1="148" x2="600" y2="218" stroke="#00ccff" stroke-width="1.5" opacity="0.6" marker-end="url(#arrowCyan)"/>
+
+  <!-- Pipeline Engine → Agent Runtime -->
+  <line x1="270" y1="298" x2="230" y2="368" stroke="#00ff88" stroke-width="1.5" opacity="0.7" marker-end="url(#arrowGreen)"/>
+
+  <!-- Pipeline Engine → MCP Server -->
+  <line x1="420" y1="268" x2="540" y2="268" stroke="#00ccff" stroke-width="1.5" opacity="0.6" marker-end="url(#arrowCyan)"/>
+
+  <!-- Pipeline Engine → Shared Types -->
+  <line x1="370" y1="298" x2="690" y2="368" stroke="#a855f7" stroke-width="1.2" opacity="0.5" stroke-dasharray="5,3" marker-end="url(#arrowBlue)"/>
+
+  <!-- Agent Runtime → MCP Server -->
+  <line x1="320" y1="398" x2="540" y2="318" stroke="#0088ff" stroke-width="1.5" opacity="0.65" marker-end="url(#arrowBlue)"/>
+
+  <!-- Agent Runtime → Shared Types -->
+  <line x1="320" y1="408" x2="640" y2="408" stroke="#a855f7" stroke-width="1.2" opacity="0.5" stroke-dasharray="5,3" marker-end="url(#arrowBlue)"/>
+
+  <!-- MCP Server → Shared Types -->
+  <line x1="680" y1="298" x2="710" y2="368" stroke="#a855f7" stroke-width="1.2" opacity="0.5" stroke-dasharray="5,3" marker-end="url(#arrowBlue)"/>
+
+  <!-- ===== BOX: CLI (top center) ===== -->
+  <g filter="url(#boxGlow)">
+    <rect x="330" y="78" width="240" height="70" rx="10" ry="10" fill="url(#cliGrad)" stroke="#00ff88" stroke-width="1.5" opacity="0.95"/>
+    <rect x="330" y="78" width="240" height="4" rx="2" fill="#00ff88" opacity="0.6"/>
+  </g>
+  <text x="450" y="107" text-anchor="middle" font-family="'Courier New', monospace" font-size="16" font-weight="bold" fill="#00ff88" filter="url(#glowGreen)">CLI</text>
+  <text x="450" y="124" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#ffffff" opacity="0.6">@ai-worker/cli</text>
+  <text x="450" y="140" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#00ff88" opacity="0.7">Entry Point</text>
+
+  <!-- ===== BOX: Pipeline Engine (middle left-center) ===== -->
+  <g filter="url(#boxGlow)">
+    <rect x="160" y="218" width="260" height="80" rx="10" ry="10" fill="url(#pipeGrad)" stroke="#00ccff" stroke-width="1.5" opacity="0.95"/>
+    <rect x="160" y="218" width="260" height="4" rx="2" fill="#00ccff" opacity="0.6"/>
+  </g>
+  <text x="290" y="248" text-anchor="middle" font-family="'Courier New', monospace" font-size="13" font-weight="bold" fill="#00ccff" filter="url(#glowCyan)">Pipeline Engine</text>
+  <text x="290" y="266" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#ffffff" opacity="0.6">@ai-worker/pipeline</text>
+  <text x="290" y="284" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#00ccff" opacity="0.7">Orchestration Core</text>
+
+  <!-- ===== BOX: MCP Server (middle right) ===== -->
+  <g filter="url(#boxGlow)">
+    <rect x="540" y="218" width="260" height="80" rx="10" ry="10" fill="url(#mcpGrad)" stroke="#a855f7" stroke-width="1.5" opacity="0.95"/>
+    <rect x="540" y="218" width="260" height="4" rx="2" fill="#a855f7" opacity="0.6"/>
+  </g>
+  <text x="670" y="248" text-anchor="middle" font-family="'Courier New', monospace" font-size="13" font-weight="bold" fill="#c084fc" filter="url(#glowCyan)">MCP Server</text>
+  <text x="670" y="266" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#ffffff" opacity="0.6">@ai-worker/mcp-server</text>
+  <text x="670" y="284" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#c084fc" opacity="0.7">Tool &amp; Context Provider</text>
+
+  <!-- ===== BOX: Agent Runtime (bottom left) ===== -->
+  <g filter="url(#boxGlow)">
+    <rect x="90" y="368" width="240" height="80" rx="10" ry="10" fill="url(#agentGrad)" stroke="#0088ff" stroke-width="1.5" opacity="0.95"/>
+    <rect x="90" y="368" width="240" height="4" rx="2" fill="#0088ff" opacity="0.6"/>
+  </g>
+  <text x="210" y="398" text-anchor="middle" font-family="'Courier New', monospace" font-size="13" font-weight="bold" fill="#4db8ff" filter="url(#glowBlue)">Agent Runtime</text>
+  <text x="210" y="416" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#ffffff" opacity="0.6">@ai-worker/agent-runtime</text>
+  <text x="210" y="434" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#4db8ff" opacity="0.7">AI Agent Execution</text>
+
+  <!-- ===== BOX: Shared Types (bottom far right) ===== -->
+  <g filter="url(#boxGlow)">
+    <rect x="640" y="368" width="210" height="80" rx="10" ry="10" fill="url(#sharedGrad)" stroke="#66ff99" stroke-width="1.5" opacity="0.9"/>
+    <rect x="640" y="368" width="210" height="4" rx="2" fill="#66ff99" opacity="0.5"/>
+  </g>
+  <text x="745" y="398" text-anchor="middle" font-family="'Courier New', monospace" font-size="13" font-weight="bold" fill="#66ff99">Shared Types</text>
+  <text x="745" y="416" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#ffffff" opacity="0.6">@ai-worker/shared</text>
+  <text x="745" y="434" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#66ff99" opacity="0.7">Common Interfaces</text>
+
+  <!-- ===== LEGEND ===== -->
+  <rect x="330" y="460" width="240" height="30" rx="6" fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-width="0.5" stroke-opacity="0.1"/>
+  <line x1="350" y1="475" x2="380" y2="475" stroke="#00ff88" stroke-width="1.5"/>
+  <text x="390" y="479" font-family="Arial, sans-serif" font-size="9" fill="#ffffff" opacity="0.5">direct dependency</text>
+  <line x1="460" y1="475" x2="490" y2="475" stroke="#a855f7" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <text x="500" y="479" font-family="Arial, sans-serif" font-size="9" fill="#ffffff" opacity="0.5">type dependency</text>
+</svg>

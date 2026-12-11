@@ -1,0 +1,377 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560">
+  <defs>
+    <!-- Background -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#060610;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#09091c;stop-opacity:1"/>
+    </linearGradient>
+
+    <!-- Grid pattern (circuit board) -->
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#ffffff" stroke-width="0.4" opacity="0.055"/>
+    </pattern>
+
+    <!-- Dot grid overlay -->
+    <pattern id="dots" width="30" height="30" patternUnits="userSpaceOnUse">
+      <circle cx="0" cy="0" r="1" fill="#00aaff" opacity="0.08"/>
+      <circle cx="30" cy="0" r="1" fill="#00aaff" opacity="0.08"/>
+      <circle cx="0" cy="30" r="1" fill="#00aaff" opacity="0.08"/>
+      <circle cx="30" cy="30" r="1" fill="#00aaff" opacity="0.08"/>
+    </pattern>
+
+    <!-- Panel gradients -->
+    <linearGradient id="topbarGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#0d1f10;stop-opacity:1"/>
+      <stop offset="50%" style="stop-color:#0a1510;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#0d1520;stop-opacity:1"/>
+    </linearGradient>
+    <linearGradient id="sidebarGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#08080f;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#0a0a16;stop-opacity:1"/>
+    </linearGradient>
+    <linearGradient id="termGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#06060e;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#020206;stop-opacity:1"/>
+    </linearGradient>
+    <linearGradient id="rightSideGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#0a0a18;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#0d0d20;stop-opacity:1"/>
+    </linearGradient>
+
+    <!-- Node gradients -->
+    <radialGradient id="nodeGreen" cx="40%" cy="30%" r="65%">
+      <stop offset="0%" style="stop-color:#0d2518;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#051008;stop-opacity:1"/>
+    </radialGradient>
+    <radialGradient id="nodeCyan" cx="40%" cy="30%" r="65%">
+      <stop offset="0%" style="stop-color:#081c2a;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#040e18;stop-opacity:1"/>
+    </radialGradient>
+    <radialGradient id="nodeBlue" cx="40%" cy="30%" r="65%">
+      <stop offset="0%" style="stop-color:#081020;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#040812;stop-opacity:1"/>
+    </radialGradient>
+    <radialGradient id="nodeOrange" cx="40%" cy="30%" r="65%">
+      <stop offset="0%" style="stop-color:#201008;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#100804;stop-opacity:1"/>
+    </radialGradient>
+
+    <!-- Glow filters -->
+    <filter id="gGreen" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="gCyan" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="gBlue" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="gOrange" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="gSoft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+
+    <!-- Arrow marker -->
+    <marker id="connArrow" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto">
+      <polygon points="0 0, 6 2.5, 0 5" fill="#00aaff" opacity="0.5"/>
+    </marker>
+  </defs>
+
+  <!-- ===================== BACKGROUND ===================== -->
+  <rect width="900" height="560" fill="url(#bgGrad)"/>
+
+  <!-- Main canvas area background (grid) - middle section -->
+  <rect x="200" y="36" width="500" height="404" fill="url(#grid)"/>
+  <rect x="200" y="36" width="500" height="404" fill="url(#dots)"/>
+
+  <!-- ===================== TOP BAR ===================== -->
+  <rect x="0" y="0" width="900" height="36" fill="url(#topbarGrad)" stroke="#00ff88" stroke-width="0" opacity="1"/>
+  <line x1="0" y1="36" x2="900" y2="36" stroke="#00ff88" stroke-width="1" opacity="0.4"/>
+
+  <!-- Logo -->
+  <text x="16" y="23" font-family="'Courier New', monospace" font-size="13" font-weight="bold" fill="#00ff88" filter="url(#gGreen)" letter-spacing="1">⚡ AI-WORKER</text>
+
+  <!-- Running badge -->
+  <rect x="200" y="9" width="110" height="18" rx="9" fill="#0a2a0a" stroke="#00ff88" stroke-width="1" opacity="0.9"/>
+  <circle cx="216" cy="18" r="4" fill="#00ff88" filter="url(#gGreen)"/>
+  <text x="225" y="22" font-family="'Courier New', monospace" font-size="9" fill="#00ff88" letter-spacing="1">RUNNING 02:14</text>
+
+  <!-- Pause button -->
+  <rect x="330" y="9" width="52" height="18" rx="4" fill="#1a1a2a" stroke="#555577" stroke-width="1"/>
+  <text x="356" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#aaaacc">⏸ Pause</text>
+
+  <!-- New Pipeline button -->
+  <rect x="392" y="9" width="100" height="18" rx="4" fill="#0d2a1a" stroke="#00ff88" stroke-width="1"/>
+  <text x="442" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#00ff88">+ New Pipeline</text>
+
+  <!-- Right side: model selector area -->
+  <text x="680" y="22" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.4">claude-3-5-sonnet</text>
+  <text x="800" y="22" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.3">v0.4.2</text>
+
+  <!-- ===================== LEFT SIDEBAR ===================== -->
+  <rect x="0" y="36" width="200" height="404" fill="url(#sidebarGrad)" stroke="#1a1a2e" stroke-width="0"/>
+  <line x1="200" y1="36" x2="200" y2="440" stroke="#1e1e35" stroke-width="1" opacity="0.8"/>
+
+  <!-- WORKERS section -->
+  <text x="14" y="62" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.35" letter-spacing="3">WORKERS</text>
+  <line x1="14" y1="66" x2="186" y2="66" stroke="#ffffff" stroke-width="0.5" opacity="0.08"/>
+
+  <!-- Worker: PM -->
+  <rect x="10" y="72" width="180" height="26" rx="4" fill="#0a1a0a" stroke="#00ff88" stroke-width="0.5" opacity="0.9"/>
+  <circle cx="24" cy="85" r="4" fill="#00ff88" filter="url(#gGreen)"/>
+  <text x="34" y="89" font-family="'Courier New', monospace" font-size="10" fill="#00ff88">PM</text>
+  <text x="90" y="89" font-family="Arial, sans-serif" font-size="8" fill="#ffffff" opacity="0.45">Project Manager</text>
+  <rect x="168" y="80" width="16" height="10" rx="2" fill="#0d2a0d" stroke="#00ff88" stroke-width="0.5"/>
+  <text x="176" y="88" text-anchor="middle" font-family="'Courier New', monospace" font-size="6" fill="#00ff88">ON</text>
+
+  <!-- Worker: Planner -->
+  <rect x="10" y="102" width="180" height="26" rx="4" fill="#040c18" stroke="#00ccff" stroke-width="0.5" opacity="0.9"/>
+  <circle cx="24" cy="115" r="4" fill="#00ccff" filter="url(#gCyan)"/>
+  <text x="34" y="119" font-family="'Courier New', monospace" font-size="10" fill="#00ccff">PLANNER</text>
+  <text x="110" y="119" font-family="Arial, sans-serif" font-size="8" fill="#ffffff" opacity="0.45">Task Planner</text>
+  <rect x="168" y="110" width="16" height="10" rx="2" fill="#04101e" stroke="#00ccff" stroke-width="0.5"/>
+  <text x="176" y="118" text-anchor="middle" font-family="'Courier New', monospace" font-size="6" fill="#00ccff">ON</text>
+
+  <!-- Worker: Coder (pulsing/active - indicated by double stroke) -->
+  <rect x="10" y="132" width="180" height="26" rx="4" fill="#040810" stroke="#0088ff" stroke-width="1.5" opacity="0.9"/>
+  <rect x="10" y="132" width="180" height="26" rx="4" fill="none" stroke="#0088ff" stroke-width="3" opacity="0.2"/>
+  <circle cx="24" cy="145" r="4" fill="#0088ff" filter="url(#gBlue)"/>
+  <text x="34" y="149" font-family="'Courier New', monospace" font-size="10" fill="#4db8ff">CODER</text>
+  <text x="90" y="149" font-family="Arial, sans-serif" font-size="8" fill="#ffffff" opacity="0.45">Code Agent</text>
+  <!-- Active pulse indicator -->
+  <circle cx="162" cy="145" r="5" fill="#0088ff" opacity="0.3"/>
+  <circle cx="162" cy="145" r="3" fill="#0088ff" filter="url(#gBlue)"/>
+  <text x="176" y="149" font-family="'Courier New', monospace" font-size="7" fill="#4db8ff">ACT</text>
+
+  <!-- Worker: Reviewer (idle) -->
+  <rect x="10" y="162" width="180" height="26" rx="4" fill="#0d0d14" stroke="#333345" stroke-width="0.5" opacity="0.9"/>
+  <circle cx="24" cy="175" r="4" fill="#444455"/>
+  <text x="34" y="179" font-family="'Courier New', monospace" font-size="10" fill="#888899">REVIEWER</text>
+  <text x="110" y="179" font-family="Arial, sans-serif" font-size="8" fill="#ffffff" opacity="0.3">Code Review</text>
+  <text x="176" y="179" text-anchor="middle" font-family="'Courier New', monospace" font-size="7" fill="#555566">IDL</text>
+
+  <!-- INTEGRATIONS section -->
+  <text x="14" y="208" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.35" letter-spacing="3">INTEGRATIONS</text>
+  <line x1="14" y1="212" x2="186" y2="212" stroke="#ffffff" stroke-width="0.5" opacity="0.08"/>
+
+  <!-- GitHub -->
+  <rect x="10" y="218" width="80" height="20" rx="10" fill="#101010" stroke="#00ff88" stroke-width="1" opacity="0.9"/>
+  <text x="50" y="232" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#00ff88">GitHub ✓</text>
+  <!-- Jira -->
+  <rect x="98" y="218" width="50" height="20" rx="10" fill="#101020" stroke="#0088ff" stroke-width="1" opacity="0.9"/>
+  <text x="123" y="232" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#4db8ff">Jira ✓</text>
+  <!-- Figma -->
+  <rect x="10" y="244" width="52" height="20" rx="10" fill="#200815" stroke="#ff6680" stroke-width="1" opacity="0.9"/>
+  <text x="36" y="258" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#ff9eb0">Figma ✓</text>
+  <!-- Slack -->
+  <rect x="68" y="244" width="52" height="20" rx="10" fill="#100505" stroke="#ff4444" stroke-width="0.5" opacity="0.6"/>
+  <text x="94" y="258" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#ff6666" opacity="0.7">Slack</text>
+  <!-- Notion -->
+  <rect x="126" y="244" width="58" height="20" rx="10" fill="#101010" stroke="#555555" stroke-width="0.5" opacity="0.6"/>
+  <text x="155" y="258" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#888888">Notion</text>
+
+  <!-- HISTORY section -->
+  <text x="14" y="284" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.35" letter-spacing="3">HISTORY</text>
+  <line x1="14" y1="288" x2="186" y2="288" stroke="#ffffff" stroke-width="0.5" opacity="0.08"/>
+
+  <!-- History items -->
+  <rect x="10" y="294" width="180" height="20" rx="3" fill="#080810"/>
+  <text x="20" y="308" font-family="Arial, sans-serif" font-size="9" fill="#00ff88">✓</text>
+  <text x="32" y="308" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.6">fix: auth middleware</text>
+  <text x="175" y="308" text-anchor="end" font-family="'Courier New', monospace" font-size="7" fill="#ffffff" opacity="0.3">1h</text>
+
+  <rect x="10" y="318" width="180" height="20" rx="3" fill="#080810"/>
+  <text x="20" y="332" font-family="Arial, sans-serif" font-size="9" fill="#00ff88">✓</text>
+  <text x="32" y="332" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.6">feat: dark mode UI</text>
+  <text x="175" y="332" text-anchor="end" font-family="'Courier New', monospace" font-size="7" fill="#ffffff" opacity="0.3">3h</text>
+
+  <rect x="10" y="342" width="180" height="20" rx="3" fill="#080810"/>
+  <text x="20" y="356" font-family="Arial, sans-serif" font-size="9" fill="#ff4444">✗</text>
+  <text x="32" y="356" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.4">refactor: db layer</text>
+  <text x="175" y="356" text-anchor="end" font-family="'Courier New', monospace" font-size="7" fill="#ff4444" opacity="0.5">err</text>
+
+  <!-- ===================== MAIN CANVAS - AGENT NODES ===================== -->
+
+  <!-- Canvas title -->
+  <text x="450" y="58" text-anchor="middle" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.2" letter-spacing="3">PIPELINE — task-2024-fix-api-timeout</text>
+
+  <!-- CONNECTOR LINES (dashed, with dot nodes) between agent boxes -->
+  <!-- PM → PLANNER -->
+  <line x1="338" y1="195" x2="402" y2="195" stroke="#00aaff" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.5" marker-end="url(#connArrow)"/>
+  <circle cx="360" cy="195" r="3" fill="#00aaff" opacity="0.6" filter="url(#gBlue)"/>
+  <circle cx="380" cy="195" r="2" fill="#00aaff" opacity="0.4"/>
+
+  <!-- PLANNER → CODER -->
+  <line x1="522" y1="195" x2="582" y2="195" stroke="#00aaff" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.5" marker-end="url(#connArrow)"/>
+  <circle cx="540" cy="195" r="3" fill="#00aaff" opacity="0.6" filter="url(#gBlue)"/>
+  <circle cx="562" cy="195" r="2" fill="#00aaff" opacity="0.4"/>
+
+  <!-- CODER → REVIEWER (going down diagonally to show await) -->
+  <line x1="620" y1="210" x2="580" y2="295" stroke="#0066aa" stroke-width="1.5" stroke-dasharray="4,4" opacity="0.35" marker-end="url(#connArrow)"/>
+  <circle cx="602" cy="250" r="2" fill="#0088ff" opacity="0.4"/>
+
+  <!-- ===== AGENT NODE: PM ===== -->
+  <rect x="220" y="150" width="118" height="90" rx="10" fill="url(#nodeGreen)" stroke="#00ff88" stroke-width="1.5"/>
+  <line x1="220" y1="162" x2="338" y2="162" stroke="#00ff88" stroke-width="0.8" opacity="0.4"/>
+  <text x="237" y="161" font-family="'Courier New', monospace" font-size="8" fill="#00ff88" opacity="0.7">pm-agent</text>
+  <circle cx="323" cy="157" r="4" fill="#00ff88" opacity="0.7" filter="url(#gGreen)"/>
+  <text x="279" y="193" text-anchor="middle" font-size="20">📋</text>
+  <text x="279" y="216" text-anchor="middle" font-family="'Courier New', monospace" font-size="10" fill="#00ff88" font-weight="bold">PM</text>
+  <text x="279" y="230" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#00ff88" opacity="0.6">awaiting input</text>
+
+  <!-- ===== AGENT NODE: PLANNER ===== -->
+  <rect x="402" y="150" width="118" height="90" rx="10" fill="url(#nodeCyan)" stroke="#00ccff" stroke-width="1.5"/>
+  <line x1="402" y1="162" x2="520" y2="162" stroke="#00ccff" stroke-width="0.8" opacity="0.4"/>
+  <text x="420" y="161" font-family="'Courier New', monospace" font-size="8" fill="#00ccff" opacity="0.7">planner-agent</text>
+  <circle cx="507" cy="157" r="4" fill="#00ccff" opacity="0.7" filter="url(#gCyan)"/>
+  <text x="461" y="193" text-anchor="middle" font-size="20">🧠</text>
+  <text x="461" y="216" text-anchor="middle" font-family="'Courier New', monospace" font-size="10" fill="#00ccff" font-weight="bold">PLANNER</text>
+  <text x="461" y="230" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#00ccff" opacity="0.6">planning tasks</text>
+
+  <!-- ===== AGENT NODE: CODER (active, double glow) ===== -->
+  <rect x="582" y="150" width="118" height="90" rx="10" fill="url(#nodeBlue)" stroke="#0088ff" stroke-width="2"/>
+  <rect x="582" y="150" width="118" height="90" rx="10" fill="none" stroke="#0088ff" stroke-width="4" opacity="0.15"/>
+  <line x1="582" y1="162" x2="700" y2="162" stroke="#0088ff" stroke-width="0.8" opacity="0.5"/>
+  <text x="600" y="161" font-family="'Courier New', monospace" font-size="8" fill="#4db8ff" opacity="0.8">coder-agent</text>
+  <!-- Active pulse -->
+  <circle cx="688" cy="157" r="6" fill="#0088ff" opacity="0.2"/>
+  <circle cx="688" cy="157" r="4" fill="#0088ff" opacity="0.5" filter="url(#gBlue)"/>
+  <text x="641" y="193" text-anchor="middle" font-size="20">⚡</text>
+  <text x="641" y="216" text-anchor="middle" font-family="'Courier New', monospace" font-size="10" fill="#4db8ff" font-weight="bold">CODER</text>
+  <text x="641" y="230" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#4db8ff" opacity="0.8">● executing...</text>
+
+  <!-- ===== AGENT NODE: REVIEWER (bottom, waiting) ===== -->
+  <rect x="402" y="295" width="118" height="90" rx="10" fill="url(#nodeOrange)" stroke="#ff6600" stroke-width="1" opacity="0.7"/>
+  <line x1="402" y1="307" x2="520" y2="307" stroke="#ff6600" stroke-width="0.8" opacity="0.3"/>
+  <text x="420" y="306" font-family="'Courier New', monospace" font-size="8" fill="#ff8833" opacity="0.5">reviewer-agent</text>
+  <circle cx="507" cy="302" r="4" fill="#ff6600" opacity="0.3"/>
+  <text x="461" y="338" text-anchor="middle" font-size="20" opacity="0.6">🔍</text>
+  <text x="461" y="361" text-anchor="middle" font-family="'Courier New', monospace" font-size="10" fill="#ff8833" opacity="0.6" font-weight="bold">REVIEWER</text>
+  <text x="461" y="375" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#ff8833" opacity="0.4">waiting...</text>
+
+  <!-- ===================== BOTTOM TERMINAL STRIP ===================== -->
+  <rect x="0" y="440" width="900" height="120" fill="url(#termGrad)" stroke="#1a1a2e" stroke-width="0"/>
+  <line x1="0" y1="440" x2="900" y2="440" stroke="#00ff88" stroke-width="1" opacity="0.25"/>
+
+  <!-- Terminal header tabs -->
+  <rect x="0" y="440" width="900" height="18" fill="#08080f"/>
+  <rect x="0" y="440" width="130" height="18" fill="#0d1a0d" stroke="#00ff88" stroke-width="0" opacity="1"/>
+  <line x1="0" y1="458" x2="130" y2="458" stroke="#00ff88" stroke-width="1.5" opacity="0.5"/>
+  <text x="10" y="453" font-family="'Courier New', monospace" font-size="9" fill="#00ff88" letter-spacing="1">pm-agent</text>
+  <text x="145" y="453" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.35" letter-spacing="1">planner-agent</text>
+  <text x="285" y="453" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.35" letter-spacing="1">coder-agent</text>
+  <text x="410" y="453" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.35" letter-spacing="1">system</text>
+
+  <!-- Terminal dividers -->
+  <line x1="225" y1="458" x2="225" y2="560" stroke="#1a1a2e" stroke-width="1"/>
+  <line x1="450" y1="458" x2="450" y2="560" stroke="#1a1a2e" stroke-width="1"/>
+  <line x1="675" y1="458" x2="675" y2="560" stroke="#1a1a2e" stroke-width="1"/>
+
+  <!-- Panel 1: pm-agent logs -->
+  <text x="10" y="474" font-family="'Courier New', monospace" font-size="8" fill="#00ff88" opacity="0.6">$ pm initialized</text>
+  <text x="10" y="486" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.5">reading issue #482...</text>
+  <text x="10" y="498" font-family="'Courier New', monospace" font-size="8" fill="#00ccff" opacity="0.7">clarifying scope</text>
+  <text x="10" y="510" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.35">awaiting user response</text>
+  <text x="10" y="522" font-family="'Courier New', monospace" font-size="8" fill="#00ff88" opacity="0.4">tokens: 1,240</text>
+  <text x="10" y="546" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.2">▌</text>
+
+  <!-- Panel 2: planner-agent logs -->
+  <text x="234" y="474" font-family="'Courier New', monospace" font-size="8" fill="#00ccff" opacity="0.6">$ planner initialized</text>
+  <text x="234" y="486" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.5">analyzing codebase...</text>
+  <text x="234" y="498" font-family="'Courier New', monospace" font-size="8" fill="#00ccff" opacity="0.7">found 3 affected files</text>
+  <text x="234" y="510" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.35">generating task plan</text>
+  <text x="234" y="522" font-family="'Courier New', monospace" font-size="8" fill="#00ccff" opacity="0.4">subtasks: 4 created</text>
+  <text x="234" y="534" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.3">→ sending to coder</text>
+
+  <!-- Panel 3: coder-agent logs -->
+  <text x="460" y="474" font-family="'Courier New', monospace" font-size="8" fill="#4db8ff" opacity="0.9">$ coder initialized</text>
+  <text x="460" y="486" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.6">reading src/api/timeout.ts</text>
+  <text x="460" y="498" font-family="'Courier New', monospace" font-size="8" fill="#ffaa44" opacity="0.8">writing fix...</text>
+  <text x="460" y="510" font-family="'Courier New', monospace" font-size="8" fill="#4db8ff" opacity="0.7">tool: write_file called</text>
+  <text x="460" y="522" font-family="'Courier New', monospace" font-size="8" fill="#4db8ff" opacity="0.7">tool: run_tests called</text>
+  <text x="460" y="534" font-family="'Courier New', monospace" font-size="8" fill="#00ff88" opacity="0.6">tests: 12 passed ✓</text>
+  <text x="460" y="546" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.4">tokens: 8,420 ▌</text>
+
+  <!-- Panel 4: system logs -->
+  <text x="684" y="474" font-family="'Courier New', monospace" font-size="8" fill="#888899" opacity="0.8">$ system ready</text>
+  <text x="684" y="486" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.4">MCP connected ✓</text>
+  <text x="684" y="498" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.4">GitHub: authenticated</text>
+  <text x="684" y="510" font-family="'Courier New', monospace" font-size="8" fill="#00ff88" opacity="0.5">pipeline: running</text>
+  <text x="684" y="522" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.3">uptime: 02:14</text>
+  <text x="684" y="534" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.3">mem: 148MB</text>
+  <text x="684" y="546" font-family="'Courier New', monospace" font-size="8" fill="#ffaa44" opacity="0.4">1 warn: rate limit</text>
+
+  <!-- ===================== RIGHT SIDEBAR ===================== -->
+  <rect x="700" y="36" width="200" height="404" fill="url(#rightSideGrad)" stroke="#1a1a2e" stroke-width="0"/>
+  <line x1="700" y1="36" x2="700" y2="440" stroke="#1e1e35" stroke-width="1" opacity="0.8"/>
+
+  <!-- INSPECTOR header -->
+  <text x="714" y="62" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.35" letter-spacing="3">INSPECTOR</text>
+  <line x1="714" y1="66" x2="886" y2="66" stroke="#ffffff" stroke-width="0.5" opacity="0.08"/>
+
+  <!-- Selected agent: PLANNER -->
+  <rect x="710" y="72" width="180" height="26" rx="5" fill="#040e1e" stroke="#00ccff" stroke-width="1"/>
+  <circle cx="724" cy="85" r="5" fill="#00ccff" opacity="0.5" filter="url(#gCyan)"/>
+  <text x="736" y="89" font-family="'Courier New', monospace" font-size="10" fill="#00ccff">PLANNER</text>
+  <text x="876" y="89" text-anchor="end" font-family="Arial, sans-serif" font-size="8" fill="#00ccff" opacity="0.6">selected</text>
+
+  <!-- Model selector -->
+  <text x="714" y="114" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.35" letter-spacing="2">MODEL</text>
+  <rect x="710" y="118" width="180" height="20" rx="4" fill="#0a0a18" stroke="#333355" stroke-width="1"/>
+  <text x="720" y="132" font-family="'Courier New', monospace" font-size="8" fill="#aaaacc">claude-3-5-sonnet</text>
+  <text x="876" y="132" text-anchor="end" font-family="Arial, sans-serif" font-size="9" fill="#aaaacc" opacity="0.6">▼</text>
+
+  <!-- Stats -->
+  <text x="714" y="158" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.35" letter-spacing="2">STATS</text>
+  <line x1="714" y1="162" x2="886" y2="162" stroke="#ffffff" stroke-width="0.5" opacity="0.08"/>
+
+  <rect x="710" y="168" width="84" height="40" rx="5" fill="#0a0a16"/>
+  <text x="752" y="184" text-anchor="middle" font-family="'Courier New', monospace" font-size="13" fill="#00ccff" font-weight="bold">3.2k</text>
+  <text x="752" y="198" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#ffffff" opacity="0.4">tokens</text>
+
+  <rect x="806" y="168" width="84" height="40" rx="5" fill="#0a0a16"/>
+  <text x="848" y="184" text-anchor="middle" font-family="'Courier New', monospace" font-size="13" fill="#00ff88" font-weight="bold">0:48</text>
+  <text x="848" y="198" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#ffffff" opacity="0.4">runtime</text>
+
+  <!-- Tools section -->
+  <text x="714" y="226" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.35" letter-spacing="2">TOOLS</text>
+  <line x1="714" y1="230" x2="886" y2="230" stroke="#ffffff" stroke-width="0.5" opacity="0.08"/>
+
+  <!-- Tool tags -->
+  <rect x="710" y="236" width="60" height="16" rx="8" fill="#0d2a0d" stroke="#00ff88" stroke-width="0.8"/>
+  <text x="740" y="247" text-anchor="middle" font-family="Arial, sans-serif" font-size="7" fill="#00ff88">read_file</text>
+
+  <rect x="778" y="236" width="58" height="16" rx="8" fill="#040e1e" stroke="#00ccff" stroke-width="0.8"/>
+  <text x="807" y="247" text-anchor="middle" font-family="Arial, sans-serif" font-size="7" fill="#00ccff">list_files</text>
+
+  <rect x="710" y="258" width="62" height="16" rx="8" fill="#040810" stroke="#0088ff" stroke-width="0.8"/>
+  <text x="741" y="269" text-anchor="middle" font-family="Arial, sans-serif" font-size="7" fill="#4db8ff">write_file</text>
+
+  <rect x="780" y="258" width="52" height="16" rx="8" fill="#200c00" stroke="#ff6600" stroke-width="0.8"/>
+  <text x="806" y="269" text-anchor="middle" font-family="Arial, sans-serif" font-size="7" fill="#ff8833">gh_issues</text>
+
+  <rect x="710" y="280" width="72" height="16" rx="8" fill="#120820" stroke="#a855f7" stroke-width="0.8"/>
+  <text x="746" y="291" text-anchor="middle" font-family="Arial, sans-serif" font-size="7" fill="#c084fc">run_terminal</text>
+
+  <rect x="790" y="280" width="58" height="16" rx="8" fill="#0a0a16" stroke="#444455" stroke-width="0.5"/>
+  <text x="819" y="291" text-anchor="middle" font-family="Arial, sans-serif" font-size="7" fill="#888899">web_search</text>
+
+  <!-- Output preview -->
+  <text x="714" y="316" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.35" letter-spacing="2">LAST OUTPUT</text>
+  <line x1="714" y1="320" x2="886" y2="320" stroke="#ffffff" stroke-width="0.5" opacity="0.08"/>
+
+  <rect x="710" y="326" width="180" height="80" rx="5" fill="#040408"/>
+  <text x="720" y="340" font-family="'Courier New', monospace" font-size="7" fill="#00ccff" opacity="0.7">## Task Plan</text>
+  <text x="720" y="352" font-family="'Courier New', monospace" font-size="7" fill="#ffffff" opacity="0.5">1. Read timeout config</text>
+  <text x="720" y="364" font-family="'Courier New', monospace" font-size="7" fill="#ffffff" opacity="0.5">2. Update retry logic</text>
+  <text x="720" y="376" font-family="'Courier New', monospace" font-size="7" fill="#ffffff" opacity="0.5">3. Add error handler</text>
+  <text x="720" y="388" font-family="'Courier New', monospace" font-size="7" fill="#ffffff" opacity="0.5">4. Run test suite</text>
+  <text x="720" y="400" font-family="'Courier New', monospace" font-size="7" fill="#00ff88" opacity="0.5">→ 4 tasks queued</text>
+</svg>

@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 320" width="900" height="320">
+  <defs>
+    <!-- Background -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#060610;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#0a0a1e;stop-opacity:1"/>
+    </linearGradient>
+
+    <!-- Grid -->
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-width="0.3" opacity="0.07"/>
+    </pattern>
+
+    <!-- Glow filters -->
+    <filter id="glowGreen" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowCyan" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowBlue" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowOrange" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowPurple" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+
+    <!-- Arrow markers -->
+    <marker id="arrGray" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#888888"/>
+    </marker>
+    <marker id="arrGreen" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#00ff88"/>
+    </marker>
+    <marker id="arrCyan" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#00ccff"/>
+    </marker>
+    <marker id="arrBlue" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#0088ff"/>
+    </marker>
+    <marker id="arrOrange" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#ff6600"/>
+    </marker>
+    <marker id="arrPurple" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#a855f7"/>
+    </marker>
+    <marker id="arrGrayDot" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#666666"/>
+    </marker>
+
+    <!-- Node circle gradients -->
+    <radialGradient id="circGray" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" style="stop-color:#2a2a3a"/>
+      <stop offset="100%" style="stop-color:#111120"/>
+    </radialGradient>
+    <radialGradient id="circGreen" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" style="stop-color:#0a2a1a"/>
+      <stop offset="100%" style="stop-color:#04140d"/>
+    </radialGradient>
+    <radialGradient id="circCyan" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" style="stop-color:#051e2e"/>
+      <stop offset="100%" style="stop-color:#020d1a"/>
+    </radialGradient>
+    <radialGradient id="circBlue" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" style="stop-color:#051528"/>
+      <stop offset="100%" style="stop-color:#020a18"/>
+    </radialGradient>
+    <radialGradient id="circOrange" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" style="stop-color:#2a1200"/>
+      <stop offset="100%" style="stop-color:#160800"/>
+    </radialGradient>
+    <radialGradient id="circPurple" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" style="stop-color:#180a2e"/>
+      <stop offset="100%" style="stop-color:#0d051a"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="900" height="320" fill="url(#bgGrad)"/>
+  <rect width="900" height="320" fill="url(#grid)"/>
+
+  <!-- Title -->
+  <text x="450" y="28" text-anchor="middle" font-family="'Courier New', monospace" font-size="13" font-weight="bold" fill="#00ff88" filter="url(#glowGreen)" letter-spacing="4">PIPELINE EXECUTION FLOW</text>
+
+  <!-- =========================================
+       Node positions (cx values):
+       USER_IN: 60   PM: 175   PLANNER: 310   CODER: 450   REVIEWER: 590   REPORTER: 730   OUT: 845
+       Main row cy: 155
+  ========================================= -->
+
+  <!-- CONNECTOR LINES (behind circles) -->
+  <!-- USER_IN → PM -->
+  <line x1="97" y1="155" x2="138" y2="155" stroke="#888888" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrGreen)"/>
+  <!-- PM → PLANNER -->
+  <line x1="212" y1="155" x2="273" y2="155" stroke="#00ff88" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrCyan)"/>
+  <!-- PLANNER → CODER -->
+  <line x1="347" y1="155" x2="413" y2="155" stroke="#00ccff" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrBlue)"/>
+  <!-- CODER → REVIEWER -->
+  <line x1="487" y1="155" x2="553" y2="155" stroke="#0088ff" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrOrange)"/>
+  <!-- REVIEWER → REPORTER -->
+  <line x1="627" y1="155" x2="693" y2="155" stroke="#ff6600" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrPurple)"/>
+  <!-- REPORTER → OUTPUT -->
+  <line x1="767" y1="155" x2="807" y2="155" stroke="#a855f7" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrGray)"/>
+
+  <!-- ===== NODE: USER INPUT ===== -->
+  <circle cx="60" cy="155" r="37" fill="url(#circGray)" stroke="#555566" stroke-width="2"/>
+  <text x="60" y="148" text-anchor="middle" font-size="20">👤</text>
+  <text x="60" y="202" text-anchor="middle" font-family="'Courier New', monospace" font-size="9" fill="#aaaaaa" letter-spacing="1">USER</text>
+  <text x="60" y="214" text-anchor="middle" font-family="'Courier New', monospace" font-size="9" fill="#aaaaaa" letter-spacing="1">INPUT</text>
+
+  <!-- ===== NODE: PM ===== -->
+  <circle cx="175" cy="155" r="37" fill="url(#circGreen)" stroke="#00ff88" stroke-width="2" filter="url(#glowGreen)"/>
+  <text x="175" y="148" text-anchor="middle" font-size="20">📋</text>
+  <text x="175" y="202" text-anchor="middle" font-family="'Courier New', monospace" font-size="10" fill="#00ff88" font-weight="bold" letter-spacing="1">PM</text>
+  <text x="175" y="216" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#00ff88" opacity="0.7">Project Mgr</text>
+
+  <!-- ===== NODE: PLANNER ===== -->
+  <circle cx="310" cy="155" r="37" fill="url(#circCyan)" stroke="#00ccff" stroke-width="2" filter="url(#glowCyan)"/>
+  <text x="310" y="148" text-anchor="middle" font-size="20">🧠</text>
+  <text x="310" y="202" text-anchor="middle" font-family="'Courier New', monospace" font-size="10" fill="#00ccff" font-weight="bold" letter-spacing="1">PLANNER</text>
+  <text x="310" y="216" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#00ccff" opacity="0.7">Task Planner</text>
+
+  <!-- ===== NODE: CODER ===== -->
+  <circle cx="450" cy="155" r="37" fill="url(#circBlue)" stroke="#0088ff" stroke-width="2" filter="url(#glowBlue)"/>
+  <text x="450" y="148" text-anchor="middle" font-size="20">⚡</text>
+  <text x="450" y="202" text-anchor="middle" font-family="'Courier New', monospace" font-size="10" fill="#4db8ff" font-weight="bold" letter-spacing="1">CODER</text>
+  <text x="450" y="216" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#4db8ff" opacity="0.7">Code Agent</text>
+
+  <!-- ===== NODE: REVIEWER ===== -->
+  <circle cx="590" cy="155" r="37" fill="url(#circOrange)" stroke="#ff6600" stroke-width="2" filter="url(#glowOrange)"/>
+  <text x="590" y="148" text-anchor="middle" font-size="20">🔍</text>
+  <text x="590" y="202" text-anchor="middle" font-family="'Courier New', monospace" font-size="10" fill="#ff8833" font-weight="bold" letter-spacing="1">REVIEWER</text>
+  <text x="590" y="216" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#ff8833" opacity="0.7">Code Review</text>
+
+  <!-- ===== NODE: REPORTER ===== -->
+  <circle cx="730" cy="155" r="37" fill="url(#circPurple)" stroke="#a855f7" stroke-width="2" filter="url(#glowPurple)"/>
+  <text x="730" y="148" text-anchor="middle" font-size="20">📝</text>
+  <text x="730" y="202" text-anchor="middle" font-family="'Courier New', monospace" font-size="10" fill="#c084fc" font-weight="bold" letter-spacing="1">REPORTER</text>
+  <text x="730" y="216" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" fill="#c084fc" opacity="0.7">Summarizer</text>
+
+  <!-- ===== NODE: OUTPUT ===== -->
+  <circle cx="845" cy="155" r="37" fill="url(#circGray)" stroke="#555566" stroke-width="2"/>
+  <text x="845" y="148" text-anchor="middle" font-size="20">📄</text>
+  <text x="845" y="202" text-anchor="middle" font-family="'Courier New', monospace" font-size="9" fill="#aaaaaa" letter-spacing="1">OUTPUT</text>
+
+  <!-- ===== ASYNC Q&A: PM → User bubble ===== -->
+  <!-- Dotted lines going up from PM and PLANNER to a user icon above -->
+  <line x1="175" y1="118" x2="175" y2="68" stroke="#00ff88" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.6" marker-end="url(#arrGreen)"/>
+  <!-- Question bubble near PM -->
+  <rect x="100" y="58" width="90" height="22" rx="8" fill="#0d2a1a" stroke="#00ff88" stroke-width="1" opacity="0.85"/>
+  <text x="145" y="73" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#00ff88" opacity="0.9">? clarify scope</text>
+
+  <!-- Dotted lines going up from PLANNER -->
+  <line x1="310" y1="118" x2="310" y2="68" stroke="#00ccff" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.6" marker-end="url(#arrCyan)"/>
+  <!-- Question bubble near PLANNER -->
+  <rect x="232" y="58" width="98" height="22" rx="8" fill="#051e2e" stroke="#00ccff" stroke-width="1" opacity="0.85"/>
+  <text x="281" y="73" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="#00ccff" opacity="0.9">? tech stack?</text>
+
+  <!-- Label: async human-in-loop -->
+  <text x="450" y="58" text-anchor="middle" font-family="'Courier New', monospace" font-size="8" fill="#ffffff" opacity="0.3" letter-spacing="2">ASYNC HUMAN-IN-THE-LOOP</text>
+
+  <!-- ===== STEP NUMBERS ===== -->
+  <text x="175" y="130" text-anchor="middle" font-family="'Courier New', monospace" font-size="8" fill="#00ff88" opacity="0.6">01</text>
+  <text x="310" y="130" text-anchor="middle" font-family="'Courier New', monospace" font-size="8" fill="#00ccff" opacity="0.6">02</text>
+  <text x="450" y="130" text-anchor="middle" font-family="'Courier New', monospace" font-size="8" fill="#4db8ff" opacity="0.6">03</text>
+  <text x="590" y="130" text-anchor="middle" font-family="'Courier New', monospace" font-size="8" fill="#ff8833" opacity="0.6">04</text>
+  <text x="730" y="130" text-anchor="middle" font-family="'Courier New', monospace" font-size="8" fill="#c084fc" opacity="0.6">05</text>
+
+  <!-- Footer label -->
+  <text x="450" y="295" text-anchor="middle" font-family="'Courier New', monospace" font-size="9" fill="#ffffff" opacity="0.2" letter-spacing="2">SEQUENTIAL EXECUTION WITH ASYNC CHECKPOINTS</text>
+</svg>
