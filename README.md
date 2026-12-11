@@ -68,6 +68,25 @@ node packages/cli/dist/index.js answer
 node packages/cli/dist/index.js ask-po "Should we add rate limiting in v1?"
 ```
 
+## Dashboard
+
+The web dashboard launches automatically when you run `ai-worker start`. It shows:
+
+- **Canvas** — agent nodes connected by animated electric-current lines (drag to reposition)
+- **Terminal panels** — real-time logs from each agent, color-coded
+- **Left sidebar** — workers with live status, integrations, question badge, history
+- **Right sidebar** — click any agent to inspect model, MCP tools, stats, and output
+- **Question panel** — answer PM/PO questions inline without leaving the browser
+
+### Build the dashboard (optional — CLI works without it)
+
+```bash
+cd dashboard && pnpm install && pnpm build
+```
+
+The built files in `dashboard/dist/` are served automatically by `ai-worker start`.
+Without a built dashboard, the CLI still runs the pipeline and serves a placeholder page.
+
 ## Presets
 
 | Preset | Agents | Use Case |
