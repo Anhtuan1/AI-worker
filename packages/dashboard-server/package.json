@@ -1,0 +1,24 @@
+{
+  "name": "@ai-worker/dashboard-server",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts",
+    "dev": "tsup src/index.ts --format esm --dts --watch"
+  },
+  "dependencies": {
+    "@ai-worker/shared": "workspace:*",
+    "@ai-worker/pipeline-engine": "workspace:*",
+    "@ai-worker/mcp-server": "workspace:*",
+    "express": "^4.21.0",
+    "ws": "^8.18.0",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.0",
+    "@types/ws": "^8.5.0",
+    "@types/cors": "^2.8.0"
+  }
+}

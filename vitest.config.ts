@@ -8,6 +8,7 @@ export default defineConfig({
       '@ai-worker/mcp-server': resolve(__dirname, 'packages/mcp-server/src/index.ts'),
       '@ai-worker/agent-runtime': resolve(__dirname, 'packages/agent-runtime/src/index.ts'),
       '@ai-worker/pipeline-engine': resolve(__dirname, 'packages/pipeline-engine/src/index.ts'),
+      '@ai-worker/dashboard-server': resolve(__dirname, 'packages/dashboard-server/src/index.ts'),
     },
   },
   test: {
