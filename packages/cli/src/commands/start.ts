@@ -6,11 +6,8 @@ import { PipelineEngine } from '@ai-worker/pipeline-engine'
 import { createDashboardServer } from '@ai-worker/dashboard-server'
 import type { PresetName, AgentId } from '@ai-worker/shared'
 import { ProjectRegistry } from '../projects.js'
-import { join, resolve } from 'path'
-import { fileURLToPath } from 'url'
-import { existsSync } from 'fs'
-
-const __dirname = fileURLToPath(new URL('.', import.meta.url))
+import { join } from 'path'
+import { findDashboardDist } from '../dashboard-dist.js'
 
 export function startCommand(): Command {
   return new Command('start')
@@ -40,8 +37,7 @@ export function startCommand(): Command {
 
       // Start dashboard server
       // Look for built dashboard in <package-root>/../../dashboard/dist
-      const dashboardDist = resolve(__dirname, '..', '..', '..', '..', 'dashboard', 'dist')
-      const staticDir = existsSync(dashboardDist) ? dashboardDist : undefined
+      const staticDir = findDashboardDist()
       const dashboard = createDashboardServer(engine, port, staticDir)
 
       console.log(chalk.green(`\n⚡ AI-Worker starting — preset: ${opts.preset}`))

@@ -1,6 +1,6 @@
 // dashboard/src/sidebar-right.ts
 import type { DashboardState } from './state.js'
-import type { AgentId } from '../../../packages/shared/src/types.js'
+import type { AgentId } from '../../packages/shared/src/types.js'
 
 const AGENT_TOOLS: Record<AgentId, string[]> = {
   pm:       ['question_ask', 'jira_read'],

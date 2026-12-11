@@ -1,3 +1,5 @@
+import { homedir } from 'os'
+import { join } from 'path'
 import type { AgentId, PresetName, ProviderName } from './types.js'
 
 export const PRESETS: Record<PresetName, AgentId[]> = {
@@ -15,6 +17,8 @@ export const DEFAULT_MODELS: Record<ProviderName, string> = {
   ollama: 'llama3',
 }
 
-export const DB_PATH = `${process.env.HOME}/.ai-worker`
-export const HISTORY_DB = `${DB_PATH}/history.db`
-export const QUESTIONS_DB = `${DB_PATH}/questions.db`
+/** Data dir. Override with AI_WORKER_HOME. HOME is unset in Windows shells, so fall back to os.homedir(). */
+export const DB_PATH = process.env.AI_WORKER_HOME ?? join(homedir(), '.ai-worker')
+export const HISTORY_DB = join(DB_PATH, 'history.db')
+export const QUESTIONS_DB = join(DB_PATH, 'questions.db')
+export const NOTIFICATIONS_DB = join(DB_PATH, 'notifications.db')

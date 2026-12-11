@@ -1,6 +1,6 @@
 // dashboard/src/canvas.ts
 import type { DashboardState } from './state.js'
-import type { AgentId, AgentStatus } from '../../../packages/shared/src/types.js'
+import type { AgentId, AgentStatus } from '../../packages/shared/src/types.js'
 
 // Preset pipelines define connection order
 const PIPELINE_ORDER: AgentId[] = ['pm', 'po', 'planner', 'coder', 'reviewer', 'reporter']

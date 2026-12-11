@@ -1,6 +1,6 @@
 // dashboard/src/terminal-panels.ts
 import type { DashboardState } from './state.js'
-import type { AgentId } from '../../../packages/shared/src/types.js'
+import type { AgentId } from '../../packages/shared/src/types.js'
 
 const AGENT_COLORS: Record<AgentId, string> = {
   pm: '#00ff88', po: '#a855f7', planner: '#00ccff',
