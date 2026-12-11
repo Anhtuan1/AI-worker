@@ -1,0 +1,7 @@
+{
+  "rules": [
+    { "id": "require-tests", "description": "Every code feature must include unit tests", "enforcer": "reviewer" },
+    { "id": "no-gpl", "description": "No GPL-licensed dependencies", "enforcer": "reviewer" },
+    { "id": "lint-before-review", "description": "Code must pass TypeScript type check before Reviewer runs", "enforcer": "pipeline" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "rules": [
+    { "id": "coder-waits-planner", "type": "dependency", "agent": "coder", "waitFor": "planner", "condition": "completed" },
+    { "id": "reviewer-waits-coder", "type": "dependency", "agent": "reviewer", "waitFor": "coder", "condition": "completed" },
+    { "id": "reporter-waits-reviewer", "type": "dependency", "agent": "reporter", "waitFor": "reviewer", "condition": "completed" },
+    { "id": "retry-on-fail", "type": "retry", "agent": "*", "maxRetries": 3 },
+    { "id": "max-runtime", "type": "timeout", "agent": "*", "maxSeconds": 300 }
+  ]
+}

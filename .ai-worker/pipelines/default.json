@@ -1,0 +1,6 @@
+{
+  "id": "default",
+  "name": "Default Pipeline",
+  "description": "General-purpose software development pipeline",
+  "preset": "dev"
+}
