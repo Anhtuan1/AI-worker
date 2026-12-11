@@ -1,16 +1,7 @@
 // dashboard/src/terminal-panels.ts
 import type { DashboardState } from './state.js'
+import { colorOf, emojiOf, nameOf } from './agent-style.js'
 import type { AgentId } from '../../packages/shared/src/types.js'
-
-const AGENT_COLORS: Record<AgentId, string> = {
-  pm: '#00ff88', po: '#a855f7', planner: '#00ccff',
-  coder: '#0088ff', reviewer: '#ff6600', reporter: '#a855f7',
-}
-
-const AGENT_EMOJIS: Record<AgentId, string> = {
-  pm: '📋', po: '🎯', planner: '🧠',
-  coder: '⚡', reviewer: '🔍', reporter: '📝',
-}
 
 export class TerminalPanels {
   private el: HTMLElement
@@ -67,8 +58,8 @@ export class TerminalPanels {
 
     this.el.innerHTML = agentIds.map((id) => {
       const a = state.pipeline!.agents[id]
-      const color = AGENT_COLORS[id]
-      const emoji = AGENT_EMOJIS[id]
+      const color = colorOf(id, a)
+      const emoji = escapeHtml(emojiOf(id, a))
       const logsHtml = a.logs.map((l) =>
         `<div class="term-line ${classifyLine(l)}">${escapeHtml(l)}</div>`
       ).join('')
@@ -77,7 +68,7 @@ export class TerminalPanels {
         <div class="term-panel">
           <div class="term-header" id="term-header-${id}">
             <div class="worker-dot dot-${dotClass(a.status)}"></div>
-            <span class="term-title" style="color:${color}">${emoji} ${id.toUpperCase()}</span>
+            <span class="term-title" style="color:${color}">${emoji} ${escapeHtml(nameOf(id, a).toUpperCase())}</span>
             <span class="term-model">${getModelShort(id)}</span>
           </div>
           <div class="term-body" id="term-body-${id}">

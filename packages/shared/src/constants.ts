@@ -1,8 +1,8 @@
 import { homedir } from 'os'
 import { join } from 'path'
-import type { AgentId, PresetName, ProviderName } from './types.js'
+import type { CoreAgentId, PresetName, ProviderName } from './types.js'
 
-export const PRESETS: Record<PresetName, AgentId[]> = {
+export const PRESETS: Record<PresetName, CoreAgentId[]> = {
   dev: ['pm', 'planner', 'coder', 'reviewer'],
   report: ['pm', 'po', 'planner', 'reporter'],
   video: ['pm', 'planner', 'coder', 'reviewer'],

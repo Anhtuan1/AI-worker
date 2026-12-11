@@ -19,7 +19,9 @@ export abstract class BaseAgent extends EventEmitter {
       `You are ${this.config.name} (${this.config.emoji}).`,
       `Role: ${this.config.role}`,
       `Available MCP tools: ${this.config.tools.join(', ')}`,
+      ...(this.config.hands?.length ? [`Hands (capabilities you may use): ${this.config.hands.join(', ')}`] : []),
       'Be concise. Output only what is asked. Use tools when needed.',
+      ...(this.config.instructions ? ['', this.config.instructions.trim()] : []),
     ].join('\n')
   }
 

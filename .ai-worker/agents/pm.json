@@ -1,0 +1,20 @@
+{
+  "id": "pm",
+  "name": "PM",
+  "emoji": "📋",
+  "role": "Project manager: scopes the task, names the deliverable and the done criteria.",
+  "model": "claude-sonnet-4-6",
+  "provider": "anthropic",
+  "tools": [
+    "question_ask",
+    "jira_read"
+  ],
+  "hands": [
+    "text",
+    "ticket"
+  ],
+  "color": "#00ff88",
+  "maxRetries": 2,
+  "trade": "software",
+  "receivesChecks": false
+}

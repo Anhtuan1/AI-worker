@@ -1,0 +1,19 @@
+{
+  "id": "reviewer",
+  "name": "Reviewer",
+  "emoji": "🔍",
+  "role": "Reviews the code against the plan, the done criteria and the business rules.",
+  "model": "claude-haiku-4-5",
+  "provider": "anthropic",
+  "tools": [
+    "fs_read"
+  ],
+  "hands": [
+    "text",
+    "repo"
+  ],
+  "color": "#ff6600",
+  "maxRetries": 2,
+  "trade": "software",
+  "receivesChecks": true
+}

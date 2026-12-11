@@ -5,3 +5,6 @@ dist/
 .ai-worker/history.db
 .ai-worker/questions.db
 .superpowers/
+
+# Pipeline run outputs
+output/

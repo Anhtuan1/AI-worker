@@ -18,12 +18,16 @@ import { projectsCommand } from './commands/projects.js'
 import { serveCommand } from './commands/serve.js'
 import { checkAiCommand } from './commands/check-ai.js'
 import { approvalsCommand } from './commands/approvals.js'
+import { initCommand } from './commands/init.js'
+import { tradesCommand } from './commands/trades.js'
 
 const program = new Command()
   .name('ai-worker')
   .description('MCP-first multi-agent AI pipeline runner')
   .version('0.1.0')
 
+program.addCommand(initCommand())
+program.addCommand(tradesCommand())
 program.addCommand(startCommand())
 program.addCommand(answerCommand())
 program.addCommand(askPoCommand())

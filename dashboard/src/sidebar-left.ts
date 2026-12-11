@@ -1,15 +1,7 @@
 // dashboard/src/sidebar-left.ts
 import type { DashboardState } from './state.js'
+import { colorOf, emojiOf, nameOf } from './agent-style.js'
 import type { AgentId } from '../../packages/shared/src/types.js'
-
-const AGENT_COLORS: Record<AgentId, string> = {
-  pm: '#00ff88', po: '#a855f7', planner: '#00ccff',
-  coder: '#0088ff', reviewer: '#ff6600', reporter: '#a855f7',
-}
-const AGENT_EMOJIS: Record<AgentId, string> = {
-  pm: '📋', po: '🎯', planner: '🧠',
-  coder: '⚡', reviewer: '🔍', reporter: '📝',
-}
 
 const SOURCE_ICON: Record<string, string> = { github: '🐙', jira: '📌', figma: '🎨', slack: '💬' }
 
@@ -56,13 +48,13 @@ export class SidebarLeft {
       <div class="sidebar-section">
         <h4>Workers</h4>
         ${agents.map(([id, a]) => {
-          const color = AGENT_COLORS[id as AgentId]
-          const emoji = AGENT_EMOJIS[id as AgentId]
+          const color = colorOf(id, a)
+          const emoji = escapeHtml(emojiOf(id, a))
           return `
             <div class="worker-item ${a.status}" data-agent="${id}">
               <div class="worker-dot dot-${dotClass(a.status)}"></div>
               <div style="flex:1;overflow:hidden">
-                <div class="worker-name">${emoji} ${id.charAt(0).toUpperCase() + id.slice(1)}</div>
+                <div class="worker-name">${emoji} ${escapeHtml(nameOf(id, a))}</div>
                 <div class="worker-model" style="color:${color}66">${a.status}</div>
               </div>
             </div>

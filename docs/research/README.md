@@ -14,6 +14,7 @@ Before adding a preset, an agent, an MCP tool, or an implementation plan, read i
 4. The trade file under `companies/`.
 5. `04-gaps-vs-spec.md` — what the spec and plan 1 still lack.
 6. `05-new-trade-checklist.md` — required list when adding a trade.
+7. `06-reference-open-design.md` — what the trade packs borrow from Open Design and agent frameworks.
 
 ## Rules for the building agent
 
@@ -36,5 +37,6 @@ Use these ids in config and plans. Do not invent a second name for the same thin
 | `company.accounting` | Bookkeeping service for clients |
 | `company.content` | Content and marketing |
 | `company.commerce` | Selling goods |
+| `company.finance` | Budgets, forecasts and decision memos |
 | `company.consulting` | Advice and reports |
 | `hand.*` | See `02-capability-hands.md` |

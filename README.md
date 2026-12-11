@@ -50,7 +50,22 @@ cp .env.example .env
 node packages/cli/dist/index.js check-ai   # one test prompt
 ```
 
-### Run your first pipeline
+### Choose your trade
+
+```bash
+node packages/cli/dist/index.js init
+```
+
+Pick what your company does — **software, design, video, content, accounting, finance, consulting** — and the AI to use. AI-Worker creates the matching agent team in `.ai-worker/`. See [docs/trades.md](docs/trades.md).
+
+```bash
+node packages/cli/dist/index.js start --task "Landing page for a coffee subscription"
+node packages/cli/dist/index.js start --trade accounting --task "Draft journal entries for these receipts"
+```
+
+Each run writes `output/<run>/SUMMARY.md`, the delivered files, and deterministic check results.
+
+### Run your first pipeline (legacy presets)
 
 ```bash
 # Development pipeline (PM + Planner + Coder + Reviewer)
@@ -181,8 +196,11 @@ Pushes, PRs, Jira tickets and Slack messages wait for your approval (`ai-worker 
 ## CLI Reference
 
 ```
+ai-worker init         Choose trade(s) and AI; creates the agent team
+ai-worker trades       List trade packs (show <id>, validate <dir>)
 ai-worker start        Start a pipeline
-  -p, --preset         Preset: dev|report|video|full|custom (default: dev)
+  --trade              Trade pack (default: from init)
+  -p, --preset         Legacy preset: dev|report|video|full|custom
   -t, --task           Task description
   --project            Project name to run in
 
@@ -219,7 +237,8 @@ Setup: [docs/integrations.md](docs/integrations.md) · Webhooks and team notific
 - **Plan 2:** Web dashboard — circuit-board canvas, real-time terminal panels, drag-and-drop ✅
 - **Plan 3:** Integrations — real GitHub/Jira/Figma/Slack API, collaboration webhooks, team notifications, AI proxy ✅
 - **Approval gate** for external writes ✅
-- **Next:** trade presets (software, design, video, accounting, finance…), job contract (`company.ops`), event-driven PM — see `docs/research/04-gaps-vs-spec.md`
+- **Trade packs** — choose software, design, video, content, accounting, finance or consulting at `init` ✅
+- **Next:** dashboard trade picker (`.ai-worker/jobs/01-dashboard-trade-picker.md`, built by AI-Worker itself), job contract (`company.ops`), renderers/ledger for preview trades, event-driven PM — see `docs/research/04-gaps-vs-spec.md`
 
 ## Project Structure
 

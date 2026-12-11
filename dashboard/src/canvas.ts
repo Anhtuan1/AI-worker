@@ -1,27 +1,10 @@
 // dashboard/src/canvas.ts
 import type { DashboardState } from './state.js'
+import { colorOf, emojiOf, nameOf } from './agent-style.js'
 import type { AgentId, AgentStatus } from '../../packages/shared/src/types.js'
 
 // Preset pipelines define connection order
 const PIPELINE_ORDER: AgentId[] = ['pm', 'po', 'planner', 'coder', 'reviewer', 'reporter']
-
-const AGENT_COLORS: Record<AgentId, string> = {
-  pm:       '#00ff88',
-  po:       '#a855f7',
-  planner:  '#00ccff',
-  coder:    '#0088ff',
-  reviewer: '#ff6600',
-  reporter: '#a855f7',
-}
-
-const AGENT_EMOJIS: Record<AgentId, string> = {
-  pm:       '📋',
-  po:       '🎯',
-  planner:  '🧠',
-  coder:    '⚡',
-  reviewer: '🔍',
-  reporter: '📝',
-}
 
 interface NodePos { x: number; y: number }
 
@@ -78,7 +61,8 @@ export class Canvas {
     this.computeLayout(agentIds)
 
     // Build ordered connection pairs
-    const orderedActive = PIPELINE_ORDER.filter((id) => agentIds.includes(id))
+    // Trade runs list agents in pipeline order; core presets use the fixed order
+    const orderedActive = state.pipeline.trade ? agentIds : PIPELINE_ORDER.filter((id) => agentIds.includes(id))
     const connections: Array<[AgentId, AgentId]> = []
     for (let i = 0; i < orderedActive.length - 1; i++) {
       connections.push([orderedActive[i], orderedActive[i + 1]])
@@ -93,7 +77,7 @@ export class Canvas {
       const bx = b.x,       by = b.y + 40
       const mx = (ax + bx) / 2
       const isActive = agents[from]?.status === 'running' || agents[from]?.status === 'done'
-      const color = AGENT_COLORS[from]
+      const color = colorOf(from, agents[from])
       const opacity = isActive ? '0.7' : '0.15'
       const animDur = isActive ? '1.4s' : '0s'
       const path = `M ${ax} ${ay} C ${mx} ${ay}, ${mx} ${by}, ${bx} ${by}`
@@ -112,8 +96,8 @@ export class Canvas {
     const nodesHtml = agentIds.map((id) => {
       const a = agents[id]
       const pos = this.nodePositions.get(id)!
-      const color = AGENT_COLORS[id]
-      const emoji = AGENT_EMOJIS[id]
+      const color = colorOf(id, a)
+      const emoji = escapeHtml(emojiOf(id, a))
       const lastLog = a.logs.slice(-1)[0] ?? ''
       const shortLog = lastLog.replace(/^\[[\d:]+\]\s*/, '').slice(0, 28)
       const selectedStyle = state.selectedAgent === id ? `box-shadow:0 0 0 2px ${color};` : ''
@@ -124,7 +108,7 @@ export class Canvas {
           <div class="node-header">
             <span class="node-emoji">${emoji}</span>
             <div>
-              <div class="node-title">${id.toUpperCase()}</div>
+              <div class="node-title">${escapeHtml(nameOf(id, a).toUpperCase())}</div>
             </div>
             <div class="worker-dot dot-${dotClass(a.status)}" style="margin-left:auto"></div>
           </div>

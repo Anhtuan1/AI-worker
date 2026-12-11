@@ -1,0 +1,86 @@
+import { mkdirSync, writeFileSync } from 'fs'
+import { join } from 'path'
+import type { CheckResult, TradePack } from '@ai-worker/shared'
+import { extractFiles, writeArtifacts, runChecks, formatChecks } from '@ai-worker/agent-runtime'
+import type { Artifact, BaseAgent } from '@ai-worker/agent-runtime'
+
+const MAX_PRIOR_CHARS = 15000
+
+export interface StepRecord {
+  agentId: string
+  name: string
+  output: string
+  files: string[]
+  revision: number
+}
+
+/** Input for one agent: the task, what earlier agents produced, and (for reviewers) the check report. */
+export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent, checks?: CheckResult[], feedback?: string): string {
+  const parts = [`# Task\n${task}`]
+  if (steps.length) {
+    parts.push('# Work so far')
+    for (const s of steps) {
+      const body = s.output.length > MAX_PRIOR_CHARS ? s.output.slice(0, MAX_PRIOR_CHARS) + '\n…(truncated)' : s.output
+      parts.push(`## ${s.name} (${s.agentId})${s.revision ? ` — revision ${s.revision}` : ''}\n${body}`)
+    }
+  }
+  if (checks) parts.push(`# Machine checks\n${formatChecks(checks)}`)
+  if (feedback) parts.push(`# Reviewer feedback to address\n${feedback}\nDeliver the corrected files in full.`)
+  parts.push(`# Your turn\nYou are ${agent.config.name}. Do your part now.`)
+  return parts.join('\n\n')
+}
+
+export const rejected = (reviewOutput: string) => /VERDICT:\s*REJECT/i.test(reviewOutput)
+
+/** Accumulates delivered files across steps and writes them under <outputDir>/deliverables. */
+export class ArtifactSet {
+  private files = new Map<string, Artifact>()
+  constructor(private readonly outputDir: string) {}
+
+  add(output: string): string[] {
+    const found = extractFiles(output)
+    for (const f of found) this.files.set(f.path, f)
+    return writeArtifacts(join(this.outputDir, 'deliverables'), found)
+  }
+
+  all(): Artifact[] {
+    return [...this.files.values()]
+  }
+
+  check(pack: TradePack): CheckResult[] {
+    return runChecks(pack.checks, this.all())
+  }
+}
+
+export function saveStep(outputDir: string, index: number, s: StepRecord): void {
+  const dir = join(outputDir, 'steps')
+  mkdirSync(dir, { recursive: true })
+  const name = `${String(index).padStart(2, '0')}-${s.agentId}${s.revision ? `-rev${s.revision}` : ''}.md`
+  writeFileSync(join(dir, name), s.output, 'utf8')
+}
+
+export function writeSummary(outputDir: string, pack: TradePack, task: string, steps: StepRecord[], checks: CheckResult[], verdict: string): void {
+  writeFileSync(join(outputDir, 'checks.json'), JSON.stringify(checks, null, 2), 'utf8')
+  const files = [...new Set(steps.flatMap((s) => s.files))].sort()
+  const md = [
+    `# ${pack.name} — run summary`,
+    '',
+    `**Task:** ${task}`,
+    `**Trade:** ${pack.id} (${pack.status})`,
+    `**Verdict:** ${verdict}`,
+    '',
+    '## Deliverables',
+    ...(files.length ? files.map((f) => `- deliverables/${f}`) : ['- (none)']),
+    '',
+    '## Steps',
+    ...steps.map((s) => `- ${s.name}${s.revision ? ` (revision ${s.revision})` : ''}: ${s.files.length} file(s)`),
+    '',
+    formatChecks(checks),
+    ...(pack.status === 'preview' ? ['', `> Preview trade — not built yet: ${pack.missingHands.join(', ')}.`] : []),
+    '',
+    '## Needs a person',
+    ...pack.humanGates.map((g) => `- ${g}`),
+    '',
+  ].join('\n')
+  writeFileSync(join(outputDir, 'SUMMARY.md'), md, 'utf8')
+}

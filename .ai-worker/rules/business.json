@@ -1,7 +1,31 @@
 {
   "rules": [
-    { "id": "require-tests", "description": "Every code feature must include unit tests", "enforcer": "reviewer" },
-    { "id": "no-gpl", "description": "No GPL-licensed dependencies", "enforcer": "reviewer" },
-    { "id": "lint-before-review", "description": "Code must pass TypeScript type check before Reviewer runs", "enforcer": "pipeline" }
+    {
+      "id": "require-tests",
+      "description": "Every code feature must include unit tests",
+      "enforcer": "reviewer"
+    },
+    {
+      "id": "no-gpl",
+      "description": "No GPL-licensed dependencies",
+      "enforcer": "reviewer"
+    },
+    {
+      "id": "lint-before-review",
+      "description": "Code must pass TypeScript type check before Reviewer runs",
+      "enforcer": "pipeline"
+    },
+    {
+      "id": "software.require-tests",
+      "description": "Every feature ships with unit tests",
+      "enforcer": "reviewer",
+      "trade": "software"
+    },
+    {
+      "id": "software.no-secrets",
+      "description": "No keys, tokens or passwords in code or logs",
+      "enforcer": "reviewer",
+      "trade": "software"
+    }
   ]
 }

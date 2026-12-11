@@ -1,0 +1,20 @@
+{
+  "id": "planner",
+  "name": "Planner",
+  "emoji": "🧠",
+  "role": "Breaks the work order into ordered implementation steps.",
+  "model": "claude-sonnet-4-6",
+  "provider": "anthropic",
+  "tools": [
+    "fs_read",
+    "github_read_file"
+  ],
+  "hands": [
+    "text",
+    "repo"
+  ],
+  "color": "#00ccff",
+  "maxRetries": 2,
+  "trade": "software",
+  "receivesChecks": false
+}

@@ -1,0 +1,109 @@
+{
+  "specVersion": "1.0",
+  "id": "finance",
+  "company": "company.finance",
+  "name": "Finance & planning",
+  "name_vi": "Tài chính & kế hoạch",
+  "description": "Budget, cash-flow forecast and decision memo from your own figures; every number traced to an input.",
+  "description_vi": "Ngân sách, dự báo dòng tiền và memo ra quyết định từ số liệu của bạn; mọi con số đều truy được về đầu vào.",
+  "status": "preview",
+  "deliverable": "assumptions.csv, cashflow.csv (monthly) and memo.md with scenarios and risks",
+  "missingHands": [
+    "spreadsheet (formula engine)",
+    "doc_parse"
+  ],
+  "agents": [
+    {
+      "id": "analyst",
+      "name": "Analyst",
+      "emoji": "🧮",
+      "role": "Collects the figures and assumptions the model needs.",
+      "tier": "reasoning",
+      "tools": [
+        "question_ask",
+        "fs_write"
+      ],
+      "hands": [
+        "text",
+        "spreadsheet"
+      ],
+      "color": "#facc15"
+    },
+    {
+      "id": "modeler",
+      "name": "Modeler",
+      "emoji": "📈",
+      "role": "Builds the monthly model from assumptions.csv only.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_write"
+      ],
+      "hands": [
+        "spreadsheet"
+      ],
+      "color": "#eab308"
+    },
+    {
+      "id": "risk-reviewer",
+      "name": "Risk reviewer",
+      "emoji": "🔍",
+      "role": "Checks the model for errors and fragile assumptions.",
+      "tier": "fast",
+      "tools": [
+        "fs_read"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#ff6600",
+      "receivesChecks": true
+    },
+    {
+      "id": "cfo-memo",
+      "name": "CFO memo",
+      "emoji": "💼",
+      "role": "Writes the one-page decision memo.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_write"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#a3a3a3"
+    }
+  ],
+  "pipeline": [
+    "analyst",
+    "modeler",
+    "risk-reviewer",
+    "cfo-memo"
+  ],
+  "checks": [
+    {
+      "id": "csv-valid",
+      "files": "*.csv"
+    },
+    {
+      "id": "files-present"
+    }
+  ],
+  "humanGates": [
+    "Any payment, transfer or investment",
+    "Sharing figures outside the company"
+  ],
+  "businessRules": [
+    {
+      "id": "inputs-only",
+      "description": "Figures come from the user's inputs or labelled assumptions, never invented"
+    },
+    {
+      "id": "not-advice",
+      "description": "The memo states options and risks; the decision is the owner's"
+    }
+  ],
+  "starterTasks": [
+    "12-month cash-flow forecast for a 3-person agency with these clients",
+    "Should we buy or lease a delivery van? Here are the quotes"
+  ]
+}

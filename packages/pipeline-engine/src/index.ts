@@ -1,3 +1,5 @@
 export { PipelineEngine } from './engine.js'
+export type { TradeRunOptions, TradeRunResult } from './engine.js'
 export { RulesEngine } from './rules-engine.js'
 export { PipelineStateManager } from './state.js'
+export { composeInput } from './trade-run.js'

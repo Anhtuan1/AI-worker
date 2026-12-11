@@ -1,0 +1,69 @@
+import type { AgentConfig, ModelTier, ProviderName, TradePack } from '@ai-worker/shared'
+import { BaseAgent } from '../base-agent.js'
+import { agentInstructions } from './registry.js'
+
+const FILE_CONVENTION = [
+  'Deliver files as fenced blocks whose info string is file:<relative path>, for example:',
+  '```file:notes/summary.md',
+  '…content…',
+  '```',
+  'Everything outside such blocks is your working note for the next agent.',
+].join('\n')
+
+/** Generic agent for trade packs: its behaviour comes from the pack, not from a class per role. */
+export class TradeAgent extends BaseAgent {
+  async run(input: string): Promise<string> {
+    this.setStatus('running')
+    this.addLog(`${this.config.name}: working…`)
+    const out = await this.complete([{ role: 'user', content: input }])
+    this.addLog(`${this.config.name}: done (${out.length} chars)`)
+    this.setStatus('done')
+    return out
+  }
+}
+
+export function providerOf(model: string): ProviderName {
+  if (model.startsWith('claude')) return 'anthropic'
+  if (model.startsWith('gemini')) return 'google'
+  if (model.startsWith('ollama/')) return 'ollama'
+  return 'openai'
+}
+
+/** Resolved configs for every agent in the pack's pipeline. Overrides come from .ai-worker/agents/<id>.json. */
+export function tradeAgentConfigs(
+  pack: TradePack,
+  models: Record<ModelTier, string>,
+  overrides: Record<string, Partial<AgentConfig>> = {}
+): AgentConfig[] {
+  return pack.pipeline.map((id) => {
+    const spec = pack.agents.find((a) => a.id === id)!
+    const model = models[spec.tier]
+    const base: AgentConfig = {
+      id: spec.id,
+      name: spec.name,
+      emoji: spec.emoji,
+      role: spec.role,
+      model,
+      provider: providerOf(model),
+      tools: spec.tools,
+      hands: spec.hands,
+      color: spec.color,
+      maxRetries: spec.maxRetries ?? 2,
+      trade: pack.id,
+      receivesChecks: spec.receivesChecks ?? false,
+      instructions: [agentInstructions(pack, id), FILE_CONVENTION].filter(Boolean).join('\n\n'),
+    }
+    const o = overrides[id] ?? {}
+    const merged = { ...base, ...o }
+    if (o.model && !o.provider) merged.provider = providerOf(o.model)
+    return merged
+  })
+}
+
+export function buildAgentsForTrade(
+  pack: TradePack,
+  models: Record<ModelTier, string>,
+  overrides: Record<string, Partial<AgentConfig>> = {}
+): TradeAgent[] {
+  return tradeAgentConfigs(pack, models, overrides).map((c) => new TradeAgent(c))
+}

@@ -1,0 +1,108 @@
+{
+  "specVersion": "1.0",
+  "id": "video",
+  "company": "company.video",
+  "name": "Video production",
+  "name_vi": "Sản xuất video",
+  "description": "Brief → script with timing → edit timeline (timeline.json) and shot list. Rendering the file is not built yet.",
+  "description_vi": "Brief → kịch bản có thời lượng → timeline dựng phim (timeline.json) và shot list. Chưa có bước render ra file video.",
+  "status": "preview",
+  "deliverable": "script.md, shotlist.md and timeline.json (the edit project a renderer will read)",
+  "missingHands": [
+    "media_timeline (renderer: FFmpeg / CapCut / Remotion)"
+  ],
+  "agents": [
+    {
+      "id": "producer",
+      "name": "Producer",
+      "emoji": "🎬",
+      "role": "Turns the request into a video brief.",
+      "tier": "reasoning",
+      "tools": [
+        "question_ask"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#ff9500"
+    },
+    {
+      "id": "scriptwriter",
+      "name": "Scriptwriter",
+      "emoji": "✍️",
+      "role": "Writes the voice-over and on-screen text with timing.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_write"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#ffb020"
+    },
+    {
+      "id": "editor",
+      "name": "Editor",
+      "emoji": "🎞️",
+      "role": "Plans the edit as a timeline project and a shot list.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_write"
+      ],
+      "hands": [
+        "media_timeline"
+      ],
+      "color": "#ffd000"
+    },
+    {
+      "id": "video-reviewer",
+      "name": "Video reviewer",
+      "emoji": "🔍",
+      "role": "Checks the timeline against the script and the brief.",
+      "tier": "fast",
+      "tools": [
+        "fs_read"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#ff6600",
+      "receivesChecks": true
+    }
+  ],
+  "pipeline": [
+    "producer",
+    "scriptwriter",
+    "editor",
+    "video-reviewer"
+  ],
+  "checks": [
+    {
+      "id": "json-valid",
+      "files": "*.json"
+    },
+    {
+      "id": "timeline-schema",
+      "files": "timeline.json"
+    }
+  ],
+  "humanGates": [
+    "Export the final video",
+    "Overwrite source footage",
+    "Publish to a channel"
+  ],
+  "businessRules": [
+    {
+      "id": "hook-3s",
+      "description": "The first 3 seconds state the hook"
+    },
+    {
+      "id": "duration",
+      "description": "Total duration within ±10% of the brief"
+    }
+  ],
+  "starterTasks": [
+    "30-second TikTok ad for a mechanical keyboard, energetic voice-over",
+    "60-second explainer of our invoicing app"
+  ]
+}

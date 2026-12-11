@@ -1,0 +1,100 @@
+{
+  "specVersion": "1.0",
+  "id": "consulting",
+  "company": "company.consulting",
+  "name": "Consulting & reports",
+  "name_vi": "Tư vấn & báo cáo",
+  "description": "Frame the problem, analyse, and write a proposal or report the client can act on.",
+  "description_vi": "Đóng khung vấn đề, phân tích và viết đề xuất hoặc báo cáo để khách hàng hành động.",
+  "status": "ready",
+  "deliverable": "report.md (or proposal.md) with an executive summary, findings and recommendations",
+  "missingHands": [
+    "slides",
+    "doc_parse"
+  ],
+  "agents": [
+    {
+      "id": "engagement-lead",
+      "name": "Engagement lead",
+      "emoji": "🧭",
+      "role": "Frames the question and the issue tree.",
+      "tier": "reasoning",
+      "tools": [
+        "question_ask"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#818cf8"
+    },
+    {
+      "id": "analyst-c",
+      "name": "Analyst",
+      "emoji": "🔎",
+      "role": "Works each branch with the evidence available.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_read"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#6366f1"
+    },
+    {
+      "id": "writer-c",
+      "name": "Writer",
+      "emoji": "📝",
+      "role": "Writes the client document.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_write"
+      ],
+      "hands": [
+        "text",
+        "slides"
+      ],
+      "color": "#a78bfa"
+    },
+    {
+      "id": "partner-review",
+      "name": "Partner review",
+      "emoji": "🔍",
+      "role": "Final quality bar before the client sees it.",
+      "tier": "fast",
+      "tools": [
+        "fs_read"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#ff6600",
+      "receivesChecks": true
+    }
+  ],
+  "pipeline": [
+    "engagement-lead",
+    "analyst-c",
+    "writer-c",
+    "partner-review"
+  ],
+  "checks": [
+    {
+      "id": "files-present"
+    }
+  ],
+  "humanGates": [
+    "Send the report or proposal to the client",
+    "Quote a price"
+  ],
+  "businessRules": [
+    {
+      "id": "sourced",
+      "description": "Every figure or claim names its source or is marked as an assumption"
+    }
+  ],
+  "starterTasks": [
+    "Market-entry memo: opening a coffee chain in Quang Ninh",
+    "Proposal for digitising a school's certificate records"
+  ]
+}

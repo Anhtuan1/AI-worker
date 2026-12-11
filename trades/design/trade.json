@@ -1,0 +1,110 @@
+{
+  "specVersion": "1.0",
+  "id": "design",
+  "company": "company.design",
+  "name": "Design",
+  "name_vi": "Thiết kế",
+  "description": "Brief → design system (DESIGN.md + tokens) → clickable HTML prototype, reviewed for consistency and accessibility.",
+  "description_vi": "Brief → hệ thống thiết kế (DESIGN.md + tokens) → prototype HTML bấm được, có review tính nhất quán và khả năng truy cập.",
+  "status": "ready",
+  "deliverable": "DESIGN.md, tokens.css and an HTML/CSS prototype you can open in a browser",
+  "missingHands": [
+    "figma_write",
+    "pointer",
+    "image"
+  ],
+  "agents": [
+    {
+      "id": "design-lead",
+      "name": "Design lead",
+      "emoji": "🎨",
+      "role": "Art director: turns the request into a design brief.",
+      "tier": "reasoning",
+      "tools": [
+        "question_ask",
+        "figma_read"
+      ],
+      "hands": [
+        "text",
+        "figma_read"
+      ],
+      "color": "#ff4fa3"
+    },
+    {
+      "id": "brand",
+      "name": "Brand system",
+      "emoji": "🧩",
+      "role": "Builds the design system the prototype must follow.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_write"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#c084fc"
+    },
+    {
+      "id": "ui-builder",
+      "name": "UI builder",
+      "emoji": "🖌️",
+      "role": "Builds the screens as a static HTML/CSS prototype using only the tokens.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_write"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#f472b6"
+    },
+    {
+      "id": "design-reviewer",
+      "name": "Design reviewer",
+      "emoji": "🔍",
+      "role": "Checks the prototype against the brief, the system and accessibility.",
+      "tier": "fast",
+      "tools": [
+        "fs_read"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#ff6600",
+      "receivesChecks": true
+    }
+  ],
+  "pipeline": [
+    "design-lead",
+    "brand",
+    "ui-builder",
+    "design-reviewer"
+  ],
+  "checks": [
+    {
+      "id": "html-present",
+      "files": "*.html"
+    },
+    {
+      "id": "files-present"
+    }
+  ],
+  "humanGates": [
+    "Write into the client's live Figma file",
+    "Use a real person's face or a client logo you were not given"
+  ],
+  "businessRules": [
+    {
+      "id": "contrast",
+      "description": "Body text contrast at least 4.5:1 (WCAG AA)"
+    },
+    {
+      "id": "one-system",
+      "description": "Every colour, size and radius in the prototype comes from tokens.css"
+    }
+  ],
+  "starterTasks": [
+    "Landing page for a coffee subscription, warm and minimal",
+    "Mobile login + onboarding screens for a fintech app"
+  ]
+}

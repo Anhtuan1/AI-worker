@@ -1,0 +1,97 @@
+{
+  "specVersion": "1.0",
+  "id": "accounting",
+  "company": "company.accounting",
+  "name": "Accounting",
+  "name_vi": "Kế toán",
+  "description": "Classify source documents and draft journal entries; a tool checks debits = credits. Posting the books is yours.",
+  "description_vi": "Phân loại chứng từ và lập bút toán nháp; công cụ kiểm tra Nợ = Có. Ghi sổ chính thức là việc của bạn.",
+  "status": "preview",
+  "deliverable": "journal.csv (draft entries, each with a source_id), a reconciliation note and open questions",
+  "missingHands": [
+    "ledger",
+    "doc_parse (PDF/photo extraction)"
+  ],
+  "agents": [
+    {
+      "id": "intake",
+      "name": "Intake clerk",
+      "emoji": "📥",
+      "role": "Lists each source document and the fields read from it.",
+      "tier": "fast",
+      "tools": [
+        "fs_read",
+        "question_ask"
+      ],
+      "hands": [
+        "text",
+        "doc_parse"
+      ],
+      "color": "#34d399"
+    },
+    {
+      "id": "bookkeeper",
+      "name": "Bookkeeper",
+      "emoji": "📒",
+      "role": "Drafts journal entries from the intake table.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_write"
+      ],
+      "hands": [
+        "ledger",
+        "spreadsheet"
+      ],
+      "color": "#10b981"
+    },
+    {
+      "id": "accounting-reviewer",
+      "name": "Accounting reviewer",
+      "emoji": "🔍",
+      "role": "Reviews accounts used, sources and the balance check.",
+      "tier": "fast",
+      "tools": [
+        "fs_read"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#ff6600",
+      "receivesChecks": true
+    }
+  ],
+  "pipeline": [
+    "intake",
+    "bookkeeper",
+    "accounting-reviewer"
+  ],
+  "checks": [
+    {
+      "id": "csv-valid",
+      "files": "*.csv"
+    },
+    {
+      "id": "balanced-journal",
+      "files": "journal.csv"
+    }
+  ],
+  "humanGates": [
+    "Post entries to the official books",
+    "Issue an invoice",
+    "File a tax return"
+  ],
+  "businessRules": [
+    {
+      "id": "source-every-line",
+      "description": "Every money line has a source_id from the documents given"
+    },
+    {
+      "id": "no-invented-amounts",
+      "description": "A missing amount becomes a question, never a guess"
+    }
+  ],
+  "starterTasks": [
+    "Draft journal entries for these 12 November receipts (Vietnamese chart of accounts, Circular 200)",
+    "Reconcile this bank statement CSV with the sales list"
+  ]
+}

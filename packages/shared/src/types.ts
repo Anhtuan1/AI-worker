@@ -1,4 +1,7 @@
-export type AgentId = 'pm' | 'po' | 'planner' | 'coder' | 'reviewer' | 'reporter'
+/** The six built-in agents of the original presets */
+export type CoreAgentId = 'pm' | 'po' | 'planner' | 'coder' | 'reviewer' | 'reporter'
+/** Any agent id: a core agent, or one declared by a trade pack (e.g. 'bookkeeper', 'editor') */
+export type AgentId = CoreAgentId | (string & {})
 export type ProviderName = 'anthropic' | 'openai' | 'google' | 'ollama'
 export type AgentStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error'
 export type PresetName = 'dev' | 'report' | 'video' | 'full' | 'custom'
@@ -15,6 +18,14 @@ export interface AgentConfig {
   tools: string[]
   color: string
   maxRetries: number
+  /** Capability hands (see docs/research/02-capability-hands.md) */
+  hands?: string[]
+  /** Extra instructions appended to the system prompt (trade packs load these from agents/<id>.md) */
+  instructions?: string
+  /** Trade pack this agent belongs to */
+  trade?: string
+  /** Reviewer-type agents get the machine-check report in their input */
+  receivesChecks?: boolean
 }
 
 export interface PipelineRule {
@@ -52,13 +63,21 @@ export interface AgentStateEntry {
   tokensUsed: number
   startedAt?: number
   logs: string[]
+  /** Display info, so the dashboard can draw agents it does not know */
+  name?: string
+  emoji?: string
+  color?: string
 }
 
 export interface PipelineState {
   id: string
   preset: PresetName
+  /** Trade pack id when the run was started with --trade */
+  trade?: string
   task: string
   status: 'running' | 'paused' | 'done' | 'error'
+  /** Folder holding this run's outputs and extracted files */
+  outputDir?: string
   startedAt: number
   agents: Record<AgentId, AgentStateEntry>
   pendingQuestions: PendingQuestion[]
@@ -115,4 +134,74 @@ export interface ApprovalRequest {
   decidedAt?: number
   /** Tool output after execution, or the error */
   result?: string
+}
+
+// ---------------------------------------------------------------- trade packs
+
+export type ModelTier = 'reasoning' | 'fast'
+/** ready: produces the trade's real deliverable · preview: produces drafts; the deciding hand is not built yet */
+export type TradeStatus = 'ready' | 'preview'
+
+export interface TradeAgentSpec {
+  id: AgentId
+  name: string
+  emoji: string
+  role: string
+  tier: ModelTier
+  tools: string[]
+  hands: string[]
+  color: string
+  receivesChecks?: boolean
+  maxRetries?: number
+}
+
+export interface TradeCheckSpec {
+  /** Check id from the built-in registry (json-valid, balanced-journal, timeline-schema, html-present, csv-valid, files-present) */
+  id: string
+  /** Glob-ish file filter on extracted artifacts, e.g. "*.json" */
+  files?: string
+}
+
+/** A trade pack manifest: trades/<id>/trade.json */
+export interface TradePack {
+  specVersion: '1.0'
+  id: string
+  /** Company id from docs/research (company.software, company.design …) */
+  company: string
+  name: string
+  name_vi: string
+  description: string
+  description_vi: string
+  status: TradeStatus
+  /** What the client gets back */
+  deliverable: string
+  /** Hands this trade needs that are not built yet (why status is preview) */
+  missingHands: string[]
+  agents: TradeAgentSpec[]
+  /** Run order of agent ids */
+  pipeline: AgentId[]
+  checks: TradeCheckSpec[]
+  /** Steps a person must approve, shown at init */
+  humanGates: string[]
+  businessRules: Array<{ id: string; description: string }>
+  /** Example tasks shown in the wizard */
+  starterTasks: string[]
+  /** Set by the loader: folder the pack came from */
+  dir?: string
+}
+
+/** .ai-worker/company.json, written by `ai-worker init` */
+export interface CompanyConfig {
+  version: 1
+  trades: string[]
+  defaultTrade: string
+  models: Record<ModelTier, string>
+  createdAt: string
+}
+
+export interface CheckResult {
+  id: string
+  file?: string
+  status: 'pass' | 'fail' | 'unchecked'
+  detail: string
 }

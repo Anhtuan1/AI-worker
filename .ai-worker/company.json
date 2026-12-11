@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "trades": [
+    "software"
+  ],
+  "defaultTrade": "software",
+  "models": {
+    "reasoning": "claude-sonnet-4-6",
+    "fast": "claude-haiku-4-5"
+  },
+  "createdAt": "2026-12-11T16:47:14.673Z"
+}

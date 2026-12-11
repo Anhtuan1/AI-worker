@@ -1,0 +1,94 @@
+{
+  "specVersion": "1.0",
+  "id": "content",
+  "company": "company.content",
+  "name": "Content & marketing",
+  "name_vi": "Nội dung & marketing",
+  "description": "Strategy → posts and a publishing calendar → edit pass. Publishing waits for your approval.",
+  "description_vi": "Chiến lược → bài viết và lịch đăng → biên tập. Việc đăng bài chờ bạn duyệt.",
+  "status": "ready",
+  "deliverable": "calendar.csv and one Markdown file per post, ready to paste",
+  "missingHands": [
+    "image",
+    "channel (auto-posting)"
+  ],
+  "agents": [
+    {
+      "id": "strategist",
+      "name": "Strategist",
+      "emoji": "🧭",
+      "role": "Defines audience, angles and the calendar.",
+      "tier": "reasoning",
+      "tools": [
+        "question_ask",
+        "fs_write"
+      ],
+      "hands": [
+        "text",
+        "spreadsheet"
+      ],
+      "color": "#22d3ee"
+    },
+    {
+      "id": "writer",
+      "name": "Writer",
+      "emoji": "📝",
+      "role": "Writes every post in the calendar.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_write"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#38bdf8"
+    },
+    {
+      "id": "content-editor",
+      "name": "Editor",
+      "emoji": "🔍",
+      "role": "Edits for voice, accuracy and claims.",
+      "tier": "fast",
+      "tools": [
+        "fs_read"
+      ],
+      "hands": [
+        "text"
+      ],
+      "color": "#ff6600",
+      "receivesChecks": true
+    }
+  ],
+  "pipeline": [
+    "strategist",
+    "writer",
+    "content-editor"
+  ],
+  "checks": [
+    {
+      "id": "csv-valid",
+      "files": "*.csv"
+    },
+    {
+      "id": "files-present"
+    }
+  ],
+  "humanGates": [
+    "Publish or schedule a post",
+    "Send an email campaign"
+  ],
+  "businessRules": [
+    {
+      "id": "claims",
+      "description": "No health, income or price claims without a source the user gave"
+    },
+    {
+      "id": "voice",
+      "description": "Follow the brand voice notes from the brief"
+    }
+  ],
+  "starterTasks": [
+    "Two weeks of Facebook posts for a Ha Long real-estate project",
+    "Launch email + 5 LinkedIn posts for our new app"
+  ]
+}

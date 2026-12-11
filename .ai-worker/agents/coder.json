@@ -1,0 +1,19 @@
+{
+  "id": "coder",
+  "name": "Coder",
+  "emoji": "⚡",
+  "role": "Writes the code and the tests from the plan.",
+  "model": "claude-sonnet-4-6",
+  "provider": "anthropic",
+  "tools": [
+    "fs_read",
+    "fs_write"
+  ],
+  "hands": [
+    "repo"
+  ],
+  "color": "#0088ff",
+  "maxRetries": 2,
+  "trade": "software",
+  "receivesChecks": false
+}

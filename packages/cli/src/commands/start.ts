@@ -8,16 +8,19 @@ import type { PresetName, AgentId } from '@ai-worker/shared'
 import { ProjectRegistry } from '../projects.js'
 import { join } from 'path'
 import { findDashboardDist } from '../dashboard-dist.js'
+import { getTradePack } from '@ai-worker/agent-runtime'
+import { readCompany, readAgentOverrides, projectTradesDir } from '../company.js'
 
 export function startCommand(): Command {
   return new Command('start')
     .description('Start a pipeline (opens web dashboard automatically)')
-    .option('-p, --preset <preset>', 'Preset: dev|report|video|full|custom', 'dev')
+    .option('-p, --preset <preset>', 'Legacy preset: dev|report|video|full|custom')
+    .option('--trade <id>', 'Trade pack: software|design|video|content|accounting|finance|consulting (default: from ai-worker init)')
     .option('-t, --task <task>', 'Task description')
     .option('--project <name>', 'Project to run pipeline in (uses active project if not set)')
     .option('--port <port>', 'Dashboard server port', '4000')
     .option('--no-browser', 'Do not open browser automatically')
-    .action(async (opts: { preset: PresetName; task?: string; project?: string; port: string; browser: boolean }) => {
+    .action(async (opts: { preset?: PresetName; trade?: string; task?: string; project?: string; port: string; browser: boolean }) => {
       // Resolve project config dir
       const registry = new ProjectRegistry()
       if (opts.project) {
@@ -30,6 +33,17 @@ export function startCommand(): Command {
         console.log(chalk.gray(`Project: ${current.name} (${current.path})`))
       }
 
+      // Trade mode: --trade, or the default trade chosen at `ai-worker init` when no --preset is given
+      const company = readCompany(configDir)
+      const tradeId = opts.trade ?? (opts.preset ? undefined : company?.defaultTrade)
+      const pack = tradeId ? getTradePack(tradeId, [projectTradesDir(configDir)]) : undefined
+      if (!pack && !opts.preset && !company) {
+        console.log(chalk.gray('Tip: run "ai-worker init" to pick your trade (software, design, video, accounting, finance…). Using preset dev.'))
+      }
+      if (pack?.status === 'preview') {
+        console.log(chalk.yellow(`Preview trade: produces drafts. Not built yet: ${pack.missingHands.join(', ')}`))
+      }
+
       const task = opts.task ?? (await promptForTask())
       const port = parseInt(opts.port)
 
@@ -40,7 +54,7 @@ export function startCommand(): Command {
       const staticDir = findDashboardDist()
       const dashboard = createDashboardServer(engine, port, staticDir)
 
-      console.log(chalk.green(`\n⚡ AI-Worker starting — preset: ${opts.preset}`))
+      console.log(chalk.green(`\n⚡ AI-Worker starting — ${pack ? `trade: ${pack.name_vi} (${pack.id})` : `preset: ${opts.preset ?? 'dev'}`}`))
       console.log(chalk.cyan(`📊 Dashboard: ${dashboard.url}\n`))
 
       // Open browser
@@ -70,8 +84,12 @@ export function startCommand(): Command {
         console.log(chalk.gray(`Dashboard still running at ${dashboard.url} — Ctrl+C to exit`))
       })
 
-      engine.on('error', ({ agentId, error }: { agentId: string; error: string }) => {
+      engine.on('error', ({ agentId, error, outputDir }: { agentId: string; error: string; outputDir?: string }) => {
         spinner.fail(chalk.red(`Failed at ${agentId}: ${error}`))
+        if (outputDir) console.log(chalk.gray(`Partial work: ${outputDir}`))
+        if (/fetch failed|ECONNREFUSED|API key|apiKey|authentication/i.test(error)) {
+          console.log(chalk.yellow('No AI reachable. Set AI_PROXY_BASE_URL (or an API key) in .env, then: ai-worker check-ai'))
+        }
         dashboard.close()
         process.exit(1)
       })
@@ -83,7 +101,17 @@ export function startCommand(): Command {
       })
 
       try {
-        await engine.start({ preset: opts.preset, task, configDir })
+        if (pack) {
+          const models = company?.models ?? { reasoning: 'claude-sonnet-4-6', fast: 'claude-haiku-4-5' }
+          const result = await engine.startTrade({ pack, task, configDir, models, overrides: readAgentOverrides(configDir) })
+          const failed = result.checks.filter((c) => c.status === 'fail')
+          console.log(chalk.bold(`
+📁 ${result.outputDir}`))
+          console.log(`   Verdict: ${result.verdict === 'approved' ? chalk.green('approved') : result.verdict === 'rejected' ? chalk.red('rejected') : chalk.gray(result.verdict)}` +
+            `   Checks: ${failed.length ? chalk.red(`${failed.length} failed`) : chalk.green('pass')}   See SUMMARY.md`)
+        } else {
+          await engine.start({ preset: opts.preset ?? 'dev', task, configDir })
+        }
       } catch {
         dashboard.close()
         process.exit(1)

@@ -10,7 +10,10 @@ Each row is a way of producing work. The "deciding hand" column is the hand that
 | `company.accounting` | Accounting service | Books, reconciliation, workpapers | `ledger`, `spreadsheet`, `doc_parse` | Absent | `companies/accounting.md` |
 | `company.content` | Content, marketing | Posts, calendar, images, short clips | `text`, `image`, `channel`, `media_timeline` | Preset `report` is close to the writing step | `companies/content.md` |
 | `company.commerce` | Commerce | Listings, orders, stock, buyer replies | `browser`, `ledger`, `spreadsheet` | Absent | `companies/commerce.md` |
+| `company.finance` | Finance & planning | Assumptions, cash-flow model, decision memo | `spreadsheet`, `doc_parse` | Absent | `companies/finance.md` |
 | `company.consulting` | Consulting | Proposal, slides, report | `text`, `slides`, `doc_parse` | Preset `report` is a part of this | `companies/consulting.md` |
+
+Built-in trade packs for these companies live in `trades/` (see `docs/trades.md`).
 
 ## Trades without their own file yet
 

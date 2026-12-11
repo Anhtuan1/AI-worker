@@ -1,0 +1,107 @@
+{
+  "specVersion": "1.0",
+  "id": "software",
+  "company": "company.software",
+  "name": "Software development",
+  "name_vi": "Phát triển phần mềm",
+  "description": "Plan, write and review code with tests; push and PR wait for your approval.",
+  "description_vi": "Lập kế hoạch, viết code kèm test, review; push và PR chờ bạn duyệt.",
+  "status": "ready",
+  "deliverable": "Source files with tests, a review report, and (after approval) a branch + PR",
+  "missingHands": [],
+  "agents": [
+    {
+      "id": "pm",
+      "name": "PM",
+      "emoji": "📋",
+      "role": "Project manager: scopes the task, names the deliverable and the done criteria.",
+      "tier": "reasoning",
+      "tools": [
+        "question_ask",
+        "jira_read"
+      ],
+      "hands": [
+        "text",
+        "ticket"
+      ],
+      "color": "#00ff88"
+    },
+    {
+      "id": "planner",
+      "name": "Planner",
+      "emoji": "🧠",
+      "role": "Breaks the work order into ordered implementation steps.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_read",
+        "github_read_file"
+      ],
+      "hands": [
+        "text",
+        "repo"
+      ],
+      "color": "#00ccff"
+    },
+    {
+      "id": "coder",
+      "name": "Coder",
+      "emoji": "⚡",
+      "role": "Writes the code and the tests from the plan.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_read",
+        "fs_write"
+      ],
+      "hands": [
+        "repo"
+      ],
+      "color": "#0088ff"
+    },
+    {
+      "id": "reviewer",
+      "name": "Reviewer",
+      "emoji": "🔍",
+      "role": "Reviews the code against the plan, the done criteria and the business rules.",
+      "tier": "fast",
+      "tools": [
+        "fs_read"
+      ],
+      "hands": [
+        "text",
+        "repo"
+      ],
+      "color": "#ff6600",
+      "receivesChecks": true
+    }
+  ],
+  "pipeline": [
+    "pm",
+    "planner",
+    "coder",
+    "reviewer"
+  ],
+  "checks": [
+    {
+      "id": "files-present"
+    }
+  ],
+  "humanGates": [
+    "Push to a remote branch",
+    "Open or merge a pull request",
+    "Deploy"
+  ],
+  "businessRules": [
+    {
+      "id": "require-tests",
+      "description": "Every feature ships with unit tests"
+    },
+    {
+      "id": "no-secrets",
+      "description": "No keys, tokens or passwords in code or logs"
+    }
+  ],
+  "starterTasks": [
+    "Add a REST endpoint for user sign-up with validation and tests",
+    "Fix the bug described in Jira PROJ-42"
+  ]
+}

@@ -1,5 +1,6 @@
 // dashboard/src/sidebar-right.ts
 import type { DashboardState } from './state.js'
+import { emojiOf, nameOf } from './agent-style.js'
 import type { AgentId } from '../../packages/shared/src/types.js'
 
 const AGENT_TOOLS: Record<AgentId, string[]> = {
@@ -19,11 +20,6 @@ const MODELS = [
 const DEFAULT_MODELS: Record<AgentId, string> = {
   pm: 'claude-sonnet-4-6', po: 'claude-sonnet-4-6', planner: 'claude-sonnet-4-6',
   coder: 'gpt-4o', reviewer: 'gemini-2.0-flash', reporter: 'claude-sonnet-4-6',
-}
-
-const EMOJIS: Record<AgentId, string> = {
-  pm: '📋', po: '🎯', planner: '🧠',
-  coder: '⚡', reviewer: '🔍', reporter: '📝',
 }
 
 export class SidebarRight {
@@ -49,13 +45,13 @@ export class SidebarRight {
     const a = state.pipeline.agents[id]
     const model = DEFAULT_MODELS[id]
     const tools = AGENT_TOOLS[id] ?? []
-    const emoji = EMOJIS[id]
+    const emoji = escapeHtml(emojiOf(id, a))
     const logs = a.logs
     const lastOutput = logs.slice(-3).join('\n')
 
     this.el.innerHTML = `
       <div class="detail-header">
-        <h3 style="color:${statusColor(a.status)}">${emoji} ${id.toUpperCase()}</h3>
+        <h3 style="color:${statusColor(a.status)}">${emoji} ${escapeHtml(nameOf(id, a).toUpperCase())}</h3>
         <div class="sub">Worker config &amp; detail</div>
       </div>
 
