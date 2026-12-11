@@ -71,7 +71,7 @@ export function createMcpServer(): McpServer {
   server.tool(
     'question_ask',
     {
-      agentId: z.string(),
+      agentId: z.enum(['pm', 'po', 'planner', 'coder', 'reviewer', 'reporter']),
       question: z.string(),
       context: z.string(),
       priority: z.enum(['low', 'medium', 'high']),

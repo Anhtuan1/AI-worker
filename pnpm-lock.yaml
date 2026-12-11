@@ -23,6 +23,9 @@ importers:
 
   packages/agent-runtime:
     dependencies:
+      '@ai-worker/mcp-server':
+        specifier: workspace:*
+        version: link:../mcp-server
       '@ai-worker/shared':
         specifier: workspace:*
         version: link:../shared

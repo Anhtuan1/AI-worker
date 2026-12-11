@@ -15,7 +15,7 @@ export class PipelineStateManager extends EventEmitter {
       startedAt: Date.now(),
       agents: Object.fromEntries(
         agentIds.map((id) => [id, { agentId: id, status: 'idle' as AgentStatus, tokensUsed: 0, logs: [] }])
-      ) as PipelineState['agents'],
+      ) as unknown as PipelineState['agents'],
       pendingQuestions: [],
     }
   }

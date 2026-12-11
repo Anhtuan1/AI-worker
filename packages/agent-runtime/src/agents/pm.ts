@@ -9,6 +9,7 @@ export class PMAgent extends BaseAgent {
       { role: 'user', content: `As Project Manager, break this into agent tasks and track progress:\n\n${task}` },
     ])
     this.addLog('PM: initial plan ready.')
+    this.setStatus('done')
     return plan
   }
 
