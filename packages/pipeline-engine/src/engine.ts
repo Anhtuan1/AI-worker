@@ -7,6 +7,7 @@ import { RulesEngine } from './rules-engine.js'
 import { join } from 'path'
 import { mkdirSync } from 'fs'
 import { ArtifactSet, composeInput, rejected, saveStep, writeSummary, type StepRecord } from './trade-run.js'
+import { extractRuns, formatResults, runCommand, shellPolicy, type ShellPolicy } from './shell.js'
 
 export interface TradeRunOptions {
   pack: TradePack
@@ -21,6 +22,8 @@ export interface TradeRunOptions {
   maxRevisions?: number
   /** Inject agents (tests) instead of building them from the pack */
   agents?: BaseAgent[]
+  /** Folder shell.cwd is relative to (default: the folder holding configDir) */
+  projectRoot?: string
 }
 
 export interface TradeRunResult {
@@ -29,6 +32,8 @@ export interface TradeRunResult {
   checks: CheckResult[]
   verdict: 'approved' | 'rejected' | 'no-review'
 }
+
+const TRANSCRIPT_MARK = '<!-- shell -->'
 
 export class PipelineEngine extends EventEmitter {
   private stateManager!: PipelineStateManager
@@ -97,12 +102,44 @@ export class PipelineEngine extends EventEmitter {
     let verdict: TradeRunResult['verdict'] = 'no-review'
     let stepNo = 0
 
+    const policy: ShellPolicy | undefined = pack.shell
+      ? shellPolicy(pack.shell, options.projectRoot ?? join(configDir, '..'))
+      : undefined
+    const vars = { deliverables: join(outputDir, 'deliverables'), output: outputDir }
+
     const runStep = async (agent: BaseAgent, revision: number, feedback?: string): Promise<StepRecord> => {
       await this.waitIfPaused()
       const checks = agent.config.receivesChecks ? artifacts.check(pack) : undefined
-      const input = composeInput(task, steps, agent, checks, feedback)
-      const output = await this.runWithRetry(agent, input)
-      const rec: StepRecord = { agentId: agent.config.id, name: agent.config.name, output, files: artifacts.add(output), revision }
+      const own = agent.config.shellAllow
+      const shell = policy && agent.config.hands?.includes('shell')
+        ? (own ? { ...policy, allow: own.map((r) => new RegExp(`^(?:${r})$`)) } : policy)
+        : undefined
+      const input = composeInput(task, steps, agent, checks, feedback, shell && { ...vars, cwd: shell.cwd, allow: own ?? pack.shell!.allow })
+      let output = await this.runWithRetry(agent, input)
+      const files = artifacts.add(output)
+      // Shell hand: run the agent's commands, show it the results, let it continue
+      for (let turn = 1; shell && turn <= shell.maxTurns; turn++) {
+        const cmds = extractRuns(output.split(TRANSCRIPT_MARK).pop()!)
+        if (!cmds.length) break
+        const results = []
+        for (const cmd of cmds) {
+          await this.waitIfPaused()
+          this.emitLog(agent.config.id, `$ ${cmd}`)
+          const r = await runCommand(cmd, shell, vars)
+          this.emitLog(agent.config.id, r.refused ? `refused: ${r.refused}` : `exit ${r.code}`)
+          results.push(r)
+        }
+        const shown = formatResults(results)
+        const last = turn === shell.maxTurns
+        output += `\n\n${TRANSCRIPT_MARK} command results (turn ${turn})\n\`\`\`text\n${shown}\n\`\`\`\n`
+        const cont = last
+          ? 'This is your last turn: no more commands will run. Give your final report now.'
+          : 'Run more commands in a ```run block if you need to, or give your final report without a run block.'
+        const next = await this.runWithRetry(agent, `${input}\n\n# Your turns so far, with command results\n${output}\n\n# Continue\n${cont}`)
+        files.push(...artifacts.add(next))
+        output += `\n\n${TRANSCRIPT_MARK} turn ${turn + 1}\n${next}`
+      }
+      const rec: StepRecord = { agentId: agent.config.id, name: agent.config.name, output, files: [...new Set(files)], revision }
       steps.push(rec)
       outputs[revision ? `${agent.config.id}#${revision}` : agent.config.id] = output
       saveStep(outputDir, ++stepNo, rec)

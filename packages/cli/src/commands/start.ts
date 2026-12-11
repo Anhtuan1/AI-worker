@@ -20,7 +20,8 @@ export function startCommand(): Command {
     .option('--project <name>', 'Project to run pipeline in (uses active project if not set)')
     .option('--port <port>', 'Dashboard server port', '4000')
     .option('--no-browser', 'Do not open browser automatically')
-    .action(async (opts: { preset?: PresetName; trade?: string; task?: string; project?: string; port: string; browser: boolean }) => {
+    .option('--exit', 'Exit when the run finishes (for scheduled runs) instead of keeping the dashboard open')
+    .action(async (opts: { preset?: PresetName; trade?: string; task?: string; project?: string; port: string; browser: boolean; exit?: boolean }) => {
       // Resolve project config dir
       const registry = new ProjectRegistry()
       if (opts.project) {
@@ -117,6 +118,7 @@ export function startCommand(): Command {
         process.exit(1)
       }
 
+      if (opts.exit) { dashboard.close(); process.exit(0) }
       // Keep process alive so dashboard remains accessible
       await new Promise(() => {})
     })

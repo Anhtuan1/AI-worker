@@ -15,7 +15,9 @@ export interface StepRecord {
 }
 
 /** Input for one agent: the task, what earlier agents produced, and (for reviewers) the check report. */
-export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent, checks?: CheckResult[], feedback?: string): string {
+export interface ShellBrief { cwd: string; allow: string[]; deliverables: string; output: string }
+
+export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent, checks?: CheckResult[], feedback?: string, shell?: ShellBrief): string {
   const parts = [`# Task\n${task}`]
   if (steps.length) {
     parts.push('# Work so far')
@@ -26,11 +28,22 @@ export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent
   }
   if (checks) parts.push(`# Machine checks\n${formatChecks(checks)}`)
   if (feedback) parts.push(`# Reviewer feedback to address\n${feedback}\nDeliver the corrected files in full.`)
+  if (shell) parts.push([
+    '# Shell hand',
+    `You can run commands in ${shell.cwd}. Put them in a \`\`\`run block, one command per line; you will see the output and can continue.`,
+    `Only commands matching these patterns run: ${shell.allow.map((a) => `\`${a}\``).join(', ')}.`,
+    'No pipes, redirects, ; & $ or %VAR%. {deliverables} is replaced by the folder your ```file: blocks are saved in.',
+    'Finish with a report that has no run block.',
+  ].join('\n'))
   parts.push(`# Your turn\nYou are ${agent.config.name}. Do your part now.`)
   return parts.join('\n\n')
 }
 
-export const rejected = (reviewOutput: string) => /VERDICT:\s*REJECT/i.test(reviewOutput)
+/** The reviewer's last VERDICT line decides (earlier shell turns may mention both). */
+export const rejected = (reviewOutput: string) => {
+  const all = [...reviewOutput.matchAll(/VERDICT:\s*(APPROVE|REJECT)/gi)]
+  return all.length > 0 && all[all.length - 1][1].toUpperCase() === 'REJECT'
+}
 
 /** Accumulates delivered files across steps and writes them under <outputDir>/deliverables. */
 export class ArtifactSet {

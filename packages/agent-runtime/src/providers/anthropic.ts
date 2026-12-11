@@ -14,7 +14,12 @@ export const anthropicProvider = {
       const response = await client.chat.completions.create({
         model,
         max_tokens: 4096,
-        messages: messages.map((m) => ({ role: m.role, content: m.content })),
+        messages: messages.map((m) => (m.images?.length && m.role === 'user'
+          ? { role: 'user' as const, content: [
+              ...m.images.map((i) => ({ type: 'image_url' as const, image_url: { url: `data:${i.mediaType};base64,${i.data}` } })),
+              { type: 'text' as const, text: m.content },
+            ] }
+          : { role: m.role, content: m.content })) as any,
       })
       return {
         content: response.choices[0]?.message.content ?? '',
@@ -33,7 +38,15 @@ export const anthropicProvider = {
       model,
       max_tokens: 4096,
       system: systemMsg?.content,
-      messages: chatMessages.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content })),
+      messages: chatMessages.map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        content: m.images?.length
+          ? [
+              ...m.images.map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType, data: i.data } })),
+              { type: 'text' as const, text: m.content },
+            ]
+          : m.content,
+      })),
     })
     const content = response.content
       .map((b) => (b.type === 'text' ? b.text : ''))

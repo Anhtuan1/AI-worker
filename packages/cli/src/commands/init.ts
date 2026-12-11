@@ -2,7 +2,8 @@ import { Command } from 'commander'
 import chalk from 'chalk'
 import { join } from 'path'
 import { createInterface } from 'readline'
-import { listTradePacks, chooseModels, PROVIDER_MODELS } from '@ai-worker/agent-runtime'
+import { listTradePacks, chooseModels, PROVIDER_MODELS, PROVIDERS, providerAvailability } from '@ai-worker/agent-runtime'
+import { existsSync, readFileSync, writeFileSync } from 'fs'
 import type { ModelTier, TradePack } from '@ai-worker/shared'
 import { readCompany, writeCompany, projectTradesDir } from '../company.js'
 import { statusBadge } from './trades.js'
@@ -20,7 +21,7 @@ export function initCommand(): Command {
   return new Command('init')
     .description('Choose your trade(s) — software, design, video, accounting, finance… — and create the matching agents')
     .option('-t, --trade <ids>', 'Comma list of trade ids (skips the question)')
-    .option('-p, --provider <name>', 'ai-proxy | anthropic | openai | google | ollama (skips the question)')
+    .option('-p, --provider <name>', 'claude-cli | deepseek | ai-proxy | anthropic | openai | google | ollama (skips the question)')
     .option('--reasoning <model>', 'Model for planning/production agents')
     .option('--fast <model>', 'Model for reviewers')
     .option('-y, --yes', 'Accept defaults for anything not given')
@@ -55,25 +56,41 @@ export function initCommand(): Command {
         if (!chosen.length) chosen = [packs[0]]
       }
 
-      // 2. AI
+      // 2. AI — manual: one model for producers (reasoning), one for reviewers (fast), optional per agent
+      const avail = providerAvailability()
       const choices = chooseModels()
-      let pick = choices[0]
+      let models: Record<ModelTier, string> = { ...(choices[0]?.models ?? PROVIDER_MODELS.ollama) }
+      const perAgent: Record<string, string> = {}
       if (opts.provider) {
-        const models = PROVIDER_MODELS[opts.provider]
-        if (!models) throw new Error(`Unknown provider "${opts.provider}". Use: ${Object.keys(PROVIDER_MODELS).join(', ')}`)
-        pick = choices.find((c) => c.provider === opts.provider) ?? { provider: opts.provider, models, reason: '--provider' }
-      } else if (ask && choices.length > 1) {
-        console.log(chalk.bold('\n2. Dùng AI nào? / Which AI?\n'))
-        choices.forEach((c, i) => console.log(`  ${chalk.cyan(String(i + 1).padStart(2))}. ${c.provider.padEnd(10)} ${chalk.gray(`${c.models.reasoning} / ${c.models.fast} — ${c.reason}`)}`))
-        const n = parseInt((await ask(`\n  Chọn số [1]: `)).trim() || '1', 10) - 1
-        pick = choices[n] ?? choices[0]
+        const m = PROVIDER_MODELS[opts.provider]
+        if (!m) throw new Error(`Unknown provider "${opts.provider}". Use: ${Object.keys(PROVIDER_MODELS).join(', ')}`)
+        models = { ...m }
+      } else if (ask) {
+        console.log(chalk.bold('\n2. Chọn AI (thủ công) / Choose the AI\n'))
+        PROVIDERS.forEach((p, i) => {
+          const mark = avail[p.id] ? chalk.green('✓') : chalk.gray('✗')
+          const need = avail[p.id] ? '' : chalk.gray(` — cần ${p.needs.join(', ')}`)
+          console.log(`  ${chalk.cyan(String(i + 1).padStart(2))}. ${mark} ${p.label} ${chalk.gray(`[${p.cost}${p.vision ? '' : ', không xem ảnh'}]`)}${need}`)
+        })
+        const recommended = PROVIDERS.findIndex((p) => p.id === choices[0]?.provider) + 1 || 1
+        models.reasoning = await pickModel(ask, 'Agent lập kế hoạch & sản xuất (reasoning)', recommended, 'reasoning')
+        models.fast = await pickModel(ask, 'Agent review & việc nhẹ (fast)', recommended, 'fast')
+
+        for (const model of [models.reasoning, models.fast]) await ensureCredentials(ask, model)
+
+        if (/^y/i.test((await ask(chalk.bold('\n  Chọn model riêng cho từng agent? [y/N]: '))).trim())) {
+          for (const p of chosen) for (const id of p.pipeline) {
+            const a = p.agents.find((x) => x.id === id)!
+            const def = models[a.tier]
+            const v = (await ask(`    ${a.emoji} ${p.id}/${id} [${def}]: `)).trim()
+            if (v && v !== def) { perAgent[id] = v; await ensureCredentials(ask, v) }
+          }
+        }
       }
-      const models: Record<ModelTier, string> = {
-        reasoning: opts.reasoning ?? pick.models.reasoning,
-        fast: opts.fast ?? pick.models.fast,
-      }
-      if (pick.provider === 'ollama' && !opts.provider) {
-        console.log(chalk.yellow('\n  No API key or AI proxy found in .env — using local Ollama. Set AI_PROXY_BASE_URL to use your proxy, then run init again.'))
+      if (opts.reasoning) models.reasoning = opts.reasoning
+      if (opts.fast) models.fast = opts.fast
+      if (models.reasoning.startsWith('ollama/') && !opts.provider && !ask) {
+        console.log(chalk.yellow('\n  No AI found in .env and no Claude CLI — using local Ollama. Re-run init to choose manually.'))
       }
 
       // 3. Default trade
@@ -84,7 +101,7 @@ export function initCommand(): Command {
       }
       ask?.close()
 
-      const { created, kept } = writeCompany(configDir, chosen, defaultTrade, models)
+      const { created, kept } = writeCompany(configDir, chosen, defaultTrade, models, perAgent)
 
       console.log(chalk.green.bold('\n✓ Đã tạo đội agent / Team created\n'))
       for (const p of chosen) {
@@ -98,6 +115,35 @@ export function initCommand(): Command {
       console.log(chalk.cyan(`    ai-worker start --task "${first.starterTasks[0] ?? 'Describe your task'}"`))
       console.log(chalk.gray('    (other trades: --trade <id>; models per agent: edit .ai-worker/agents/<id>.json)\n'))
     })
+}
+
+type Ask = ((q: string) => Promise<string>) & { close(): void }
+
+/** Pick a provider by number (Enter = recommended), then one of its models, or type any model id. */
+async function pickModel(ask: Ask, label: string, recommended: number, tier: ModelTier): Promise<string> {
+  const a = (await ask(`\n  ${chalk.bold(label)} — số nhà cung cấp hoặc gõ tên model [${recommended}]: `)).trim()
+  if (a && !/^\d+$/.test(a)) return a
+  const p = PROVIDERS[(parseInt(a || String(recommended), 10) || recommended) - 1] ?? PROVIDERS[recommended - 1]
+  const options = [...new Set([p.models[tier], p.models.reasoning, p.models.fast, ...p.more])]
+  if (options.length === 1) return options[0]
+  options.forEach((m, i) => console.log(`     ${chalk.cyan(String(i + 1))}. ${m}${i === 0 ? chalk.gray(' (gợi ý)') : ''}`))
+  const n = parseInt((await ask('     Model [1]: ')).trim() || '1', 10) - 1
+  return options[n] ?? options[0]
+}
+
+/** DeepSeek needs a key: offer to save it into .env (never printed back). */
+async function ensureCredentials(ask: Ask, model: string): Promise<void> {
+  if (!model.startsWith('deepseek')) return
+  const v = process.env.DEEPSEEK_API_KEY
+  if (v && !/^your_/.test(v)) return
+  const key = (await ask(chalk.yellow('     DEEPSEEK_API_KEY chưa có. Dán key để lưu vào .env (Enter để bỏ qua): '))).trim()
+  if (!key) return
+  const envFile = join(process.cwd(), '.env')
+  const cur = existsSync(envFile) ? readFileSync(envFile, 'utf8') : ''
+  const next = /^DEEPSEEK_API_KEY=.*$/m.test(cur) ? cur.replace(/^DEEPSEEK_API_KEY=.*$/m, `DEEPSEEK_API_KEY=${key}`) : `${cur.replace(/\n?$/, '\n')}DEEPSEEK_API_KEY=${key}\n`
+  writeFileSync(envFile, next)
+  process.env.DEEPSEEK_API_KEY = key
+  console.log(chalk.green('     ✓ Đã lưu vào .env'))
 }
 
 function prompt() {

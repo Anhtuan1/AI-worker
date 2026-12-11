@@ -131,7 +131,9 @@ Each agent can use a different AI model:
 
 Override per-agent in `.ai-worker/agents/<name>.json` or by editing `packages/agent-runtime/src/presets.ts`.
 
-Supported providers: **Anthropic** · **OpenAI** · **Google Gemini** · **Ollama** (local)
+Supported providers: **Claude CLI** (your Claude Code login, no key) · **DeepSeek** (cheap, text only) · **Anthropic** · **OpenAI** · **Google Gemini** · **Ollama** (local)
+
+`ai-worker init` lets you pick the provider and model by hand, per tier or per agent. See [docs/ai-providers.md](docs/ai-providers.md).
 
 Claude models can go through an AI proxy (Anthropic-format or OpenAI-compatible). See [docs/integrations.md](docs/integrations.md#ai-proxy-for-claude).
 
@@ -220,6 +222,11 @@ ai-worker check-ai     Send a test prompt (checks API key / AI proxy)
 ai-worker approvals    Approve or reject held pushes, PRs, tickets, messages
 ```
 
+## Hands: screen control and shell
+
+- **Screen control:** `ai-worker operate --app capcut|figma|canva|photoshop|terminal --goal "…"`. The agent sees one window, clicks and types, and stops the moment you move the mouse. It can also run code and tests visibly in a terminal. See [docs/screen-control.md](docs/screen-control.md).
+- **Shell hand:** agents in a trade pack run a project's own allowlisted commands and read the output. This drives real projects, for example the TikTok Shop video desk. See [docs/shell-hand.md](docs/shell-hand.md) and [docs/pilots/tiktok-shop.md](docs/pilots/tiktok-shop.md).
+
 ## Integrations
 
 | Integration | MCP tools | Webhook | Setup |
@@ -238,6 +245,7 @@ Setup: [docs/integrations.md](docs/integrations.md) · Webhooks and team notific
 - **Plan 3:** Integrations — real GitHub/Jira/Figma/Slack API, collaboration webhooks, team notifications, AI proxy ✅
 - **Approval gate** for external writes ✅
 - **Trade packs** — choose software, design, video, content, accounting, finance or consulting at `init` ✅
+- **Manual AI choice** (Claude CLI, DeepSeek…), **screen control** (pointer hand) and **shell hand**. First real pilot: TikTok Shop video desk ✅
 - **Next:** dashboard trade picker (`.ai-worker/jobs/01-dashboard-trade-picker.md`, built by AI-Worker itself), job contract (`company.ops`), renderers/ledger for preview trades, event-driven PM — see `docs/research/04-gaps-vs-spec.md`
 
 ## Project Structure

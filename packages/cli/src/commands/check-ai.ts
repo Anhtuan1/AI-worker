@@ -8,7 +8,9 @@ export function checkAiCommand(): Command {
     .description('Send a test prompt to a model (checks API key or AI proxy setup)')
     .argument('[model]', 'Model id', 'claude-sonnet-4-6')
     .action(async (model: string) => {
-      if (model.startsWith('claude')) {
+      if (model.startsWith('claude-cli/')) {
+        console.log(chalk.gray('Route: local Claude CLI (your Claude Code login)'))
+      } else if (model.startsWith('claude')) {
         const r = resolveClaudeRoute()
         const where = r.baseURL ? `${r.kind === 'openai' ? 'OpenAI-compatible' : 'Anthropic-format'} proxy ${r.baseURL}` : 'api.anthropic.com'
         console.log(chalk.gray(`Claude route: ${where}`))

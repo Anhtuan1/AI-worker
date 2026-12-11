@@ -20,6 +20,7 @@ import { checkAiCommand } from './commands/check-ai.js'
 import { approvalsCommand } from './commands/approvals.js'
 import { initCommand } from './commands/init.js'
 import { tradesCommand } from './commands/trades.js'
+import { operateCommand, windowsCommand } from './commands/operate.js'
 
 const program = new Command()
   .name('ai-worker')
@@ -39,5 +40,7 @@ program.addCommand(projectsCommand())
 program.addCommand(serveCommand())
 program.addCommand(checkAiCommand())
 program.addCommand(approvalsCommand())
+program.addCommand(operateCommand())
+program.addCommand(windowsCommand())
 
 program.parse()

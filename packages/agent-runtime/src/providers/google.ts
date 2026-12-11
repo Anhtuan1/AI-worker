@@ -17,7 +17,10 @@ export const googleProvider = {
     }))
     const last = chatMessages[chatMessages.length - 1]
     const chat = gemini.startChat({ history })
-    const result = await chat.sendMessage(last?.content ?? '')
+    const result = await chat.sendMessage([
+      ...(last?.images ?? []).map((i) => ({ inlineData: { mimeType: i.mediaType, data: i.data } })),
+      { text: last?.content ?? '' },
+    ])
     return { content: result.response.text(), tokensUsed: 0 }
   },
 }

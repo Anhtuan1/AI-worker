@@ -1,0 +1,101 @@
+import { describe, it, expect, afterEach } from 'vitest'
+import { mkdtempSync, rmSync, readFileSync } from 'fs'
+import { join } from 'path'
+import { tmpdir } from 'os'
+import { BaseAgent, getTradePack } from '@ai-worker/agent-runtime'
+import type { AgentConfig, TradePack } from '@ai-worker/shared'
+import { PipelineEngine } from './engine.js'
+import { extractRuns, splitArgs, refuseReason, runCommand, shellPolicy } from './shell.js'
+import { rejected } from './trade-run.js'
+
+class ScriptedAgent extends BaseAgent {
+  inputs: string[] = []
+  constructor(config: Partial<AgentConfig> & { id: string }, private replies: string[]) {
+    super({ name: config.id, emoji: '•', role: '', model: 'x', provider: 'openai', tools: [], color: '#fff', maxRetries: 1, ...config } as AgentConfig)
+  }
+  async run(input: string): Promise<string> {
+    this.inputs.push(input)
+    return this.replies.length > 1 ? this.replies.shift()! : this.replies[0]
+  }
+}
+
+const policy = (cwd: string) => shellPolicy({ cwd, allow: ['node -e "[^"]*"', 'node --version'], timeoutSec: 20 }, cwd)
+
+describe('shell hand helpers', () => {
+  it('extracts commands from run blocks, skipping comments', () => {
+    expect(extractRuns('x\n```run\nnode a.js\n# note\n\nnode b.js\n```\n```js\nno()\n```')).toEqual(['node a.js', 'node b.js'])
+  })
+
+  it('splits arguments with quotes', () => {
+    expect(splitArgs('node tool.js patch x "C:\\a b\\p.json"')).toEqual(['node', 'tool.js', 'patch', 'x', 'C:\\a b\\p.json'])
+    expect(splitArgs(`node -e 'console.log(1)' ""`)).toEqual(['node', '-e', 'console.log(1)', ''])
+    expect(() => splitArgs('node "x')).toThrow(/quote/)
+  })
+
+  it('refuses shell operators and commands off the allowlist', () => {
+    const p = policy(tmpdir())
+    expect(refuseReason('node --version', p)).toBeNull()
+    expect(refuseReason('node --version && del x', p)).toMatch(/operators/)
+    expect(refuseReason('node --version > x', p)).toMatch(/operators/)
+    expect(refuseReason('echo %PATH%', p)).toMatch(/operators/)
+    expect(refuseReason('node --versionx', p)).toMatch(/allowlist/) // patterns are anchored
+    expect(refuseReason('git push', p)).toMatch(/allowlist/)
+  })
+
+  it('runs a command and returns exit code and output', async () => {
+    const r = await runCommand('node -e "console.log(40+2), process.exit(3)"', policy(tmpdir()))
+    expect(r).toMatchObject({ code: 3, output: '42' })
+    expect((await runCommand('git push', policy(tmpdir()))).refused).toBeTruthy()
+  })
+
+  it('takes the last verdict', () => {
+    expect(rejected('VERDICT: REJECT … later … VERDICT: APPROVE')).toBe(false)
+    expect(rejected('VERDICT: APPROVE then VERDICT: REJECT')).toBe(true)
+    expect(rejected('no verdict')).toBe(false)
+  })
+})
+
+describe('startTrade with the shell hand', () => {
+  let dir: string
+  afterEach(() => dir && rmSync(dir, { recursive: true, force: true }))
+
+  it('runs the agent\'s commands, feeds back output, and refuses the rest', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'shell-run-'))
+    const base = getTradePack('content')
+    const pack: TradePack = {
+      ...base, checks: [],
+      shell: { cwd: dir, allow: ['node -e "[^"]*"', 'node -p "[^"]*" \\{deliverables\\}'], maxTurns: 2 },
+    }
+    const worker = new ScriptedAgent({ id: 'worker', name: 'Worker', hands: ['shell'] }, [
+      'Checking.\n```file:note.txt\nhello\n```\n```run\nnode -e "console.log(6*7)"\nrm -rf /\n```',
+      '```run\nnode -p "require(\'fs\').readdirSync(process.argv[1]).join()" {deliverables}\n```',
+      'Done: answer is 42.',
+    ])
+    const reviewer = new ScriptedAgent({ id: 'rev', name: 'Rev', receivesChecks: true }, ['ok\nVERDICT: APPROVE'])
+    const r = await new PipelineEngine().startTrade({ pack, task: 't', models: { reasoning: 'x', fast: 'x' }, configDir: join(dir, 'cfg'), outputRoot: dir, agents: [worker, reviewer] })
+
+    expect(worker.inputs).toHaveLength(3)
+    expect(worker.inputs[0]).toContain('# Shell hand')
+    expect(worker.inputs[1]).toMatch(/\(exit 0\)\n42/)
+    expect(worker.inputs[1]).toMatch(/rm -rf \/\n\(REFUSED/)
+    expect(worker.inputs[2]).toContain('note.txt') // {deliverables} was substituted
+    expect(worker.inputs[2]).toContain('last turn')
+    expect(r.outputs.worker).toContain('Done: answer is 42.')
+    expect(r.verdict).toBe('approved')
+    expect(readFileSync(join(r.outputDir, 'deliverables', 'note.txt'), 'utf8').trim()).toBe('hello')
+    expect(reviewer.inputs[0]).not.toContain('# Shell hand') // reviewer has no shell hand
+  })
+})
+
+describe('per-agent shellAllow', () => {
+  let dir: string
+  afterEach(() => dir && rmSync(dir, { recursive: true, force: true }))
+  it('narrows the pack allowlist for one agent', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'shell-own-'))
+    const pack: TradePack = { ...getTradePack('content'), checks: [], shell: { cwd: dir, allow: ['node -e "[^"]*"', 'node --version'] } }
+    const a = new ScriptedAgent({ id: 'a', name: 'A', hands: ['shell'], shellAllow: ['node --version'] }, ['```run\nnode -e "1"\nnode --version\n```', 'ok'])
+    await new PipelineEngine().startTrade({ pack, task: 't', models: { reasoning: 'x', fast: 'x' }, configDir: join(dir, 'cfg'), outputRoot: dir, agents: [a] })
+    expect(a.inputs[1]).toMatch(/node -e "1"\n\(REFUSED: not on/)
+    expect(a.inputs[1]).toMatch(/node --version\n\(exit 0\)\nv\d+/)
+  })
+})

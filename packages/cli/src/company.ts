@@ -30,7 +30,13 @@ export const projectTradesDir = (configDir: string) => join(configDir, 'trades')
  * instructions, which stay in the pack's .md so pack updates reach the project), and merge the
  * trades' business rules into rules/business.json. Existing agent files are kept.
  */
-export function writeCompany(configDir: string, packs: TradePack[], defaultTrade: string, models: Record<ModelTier, string>): { created: string[]; kept: string[] } {
+export function writeCompany(
+  configDir: string,
+  packs: TradePack[],
+  defaultTrade: string,
+  models: Record<ModelTier, string>,
+  perAgent: Record<string, string> = {}
+): { created: string[]; kept: string[] } {
   mkdirSync(join(configDir, 'agents'), { recursive: true })
   mkdirSync(join(configDir, 'rules'), { recursive: true })
   const company: CompanyConfig = { version: 1, trades: packs.map((p) => p.id), defaultTrade, models, createdAt: new Date().toISOString() }
@@ -38,9 +44,10 @@ export function writeCompany(configDir: string, packs: TradePack[], defaultTrade
 
   const created: string[] = [], kept: string[] = []
   for (const pack of packs) {
-    for (const c of tradeAgentConfigs(pack, models)) {
+    const overrides = Object.fromEntries(Object.entries(perAgent).map(([id, model]) => [id, { model }]))
+    for (const c of tradeAgentConfigs(pack, models, overrides)) {
       const f = join(configDir, 'agents', `${c.id}.json`)
-      if (existsSync(f)) { kept.push(c.id); continue }
+      if (existsSync(f) && !perAgent[c.id]) { kept.push(c.id); continue }
       const { instructions: _omit, ...editable } = c
       writeFileSync(f, JSON.stringify(editable, null, 2) + '\n')
       created.push(c.id)

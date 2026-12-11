@@ -2,6 +2,6 @@ export { listTradePacks, getTradePack, loadTradePack, validateTradePack, agentIn
 export { extractFiles, safeRelPath, writeArtifacts } from './artifacts.js'
 export type { Artifact } from './artifacts.js'
 export { runChecks, formatChecks, parseCsv, CHECK_IDS } from './checks.js'
-export { chooseModels, PROVIDER_MODELS } from './models.js'
-export type { ModelChoice } from './models.js'
+export { chooseModels, PROVIDER_MODELS, PROVIDERS, providerAvailability, claudeCliInstalled, modelCatalog } from './models.js'
+export type { ModelChoice, ProviderOption } from './models.js'
 export { TradeAgent, buildAgentsForTrade, tradeAgentConfigs, providerOf } from './build.js'

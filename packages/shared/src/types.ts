@@ -2,7 +2,7 @@
 export type CoreAgentId = 'pm' | 'po' | 'planner' | 'coder' | 'reviewer' | 'reporter'
 /** Any agent id: a core agent, or one declared by a trade pack (e.g. 'bookkeeper', 'editor') */
 export type AgentId = CoreAgentId | (string & {})
-export type ProviderName = 'anthropic' | 'openai' | 'google' | 'ollama'
+export type ProviderName = 'anthropic' | 'openai' | 'google' | 'ollama' | 'claude-cli' | 'deepseek'
 export type AgentStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error'
 export type PresetName = 'dev' | 'report' | 'video' | 'full' | 'custom'
 export type QuestionPriority = 'low' | 'medium' | 'high'
@@ -26,6 +26,8 @@ export interface AgentConfig {
   trade?: string
   /** Reviewer-type agents get the machine-check report in their input */
   receivesChecks?: boolean
+  /** Shell hand: only these of the pack's commands (regex, anchored); default all of shell.allow */
+  shellAllow?: string[]
 }
 
 export interface PipelineRule {
@@ -83,9 +85,17 @@ export interface PipelineState {
   pendingQuestions: PendingQuestion[]
 }
 
+export interface LLMImage {
+  mediaType: 'image/png' | 'image/jpeg'
+  /** base64, no data: prefix */
+  data: string
+}
+
 export interface LLMMessage {
   role: 'user' | 'assistant' | 'system'
   content: string
+  /** Screenshots etc. Only vision-capable providers accept these */
+  images?: LLMImage[]
 }
 
 export interface LLMResponse {
@@ -152,6 +162,8 @@ export interface TradeAgentSpec {
   hands: string[]
   color: string
   receivesChecks?: boolean
+  /** Shell hand: only these of the pack's commands (regex, anchored); default all of shell.allow */
+  shellAllow?: string[]
   maxRetries?: number
 }
 
@@ -186,8 +198,21 @@ export interface TradePack {
   businessRules: Array<{ id: string; description: string }>
   /** Example tasks shown in the wizard */
   starterTasks: string[]
+  /** Lets agents with the "shell" hand run allowlisted commands (see docs/shell-hand.md) */
+  shell?: ShellPolicySpec
   /** Set by the loader: folder the pack came from */
   dir?: string
+}
+
+export interface ShellPolicySpec {
+  /** Working folder, relative to the project root (where .ai-worker/ lives) or absolute */
+  cwd: string
+  /** Regular expressions (anchored by the engine) a command must match in full */
+  allow: string[]
+  /** Per command (default 600) */
+  timeoutSec?: number
+  /** Command rounds per agent step (default 6) */
+  maxTurns?: number
 }
 
 /** .ai-worker/company.json, written by `ai-worker init` */

@@ -15,6 +15,8 @@ export const DEFAULT_MODELS: Record<ProviderName, string> = {
   openai: 'gpt-4o',
   google: 'gemini-2.0-flash',
   ollama: 'llama3',
+  'claude-cli': 'claude-cli/sonnet',
+  deepseek: 'deepseek-chat',
 }
 
 /** Data dir. Override with AI_WORKER_HOME. HOME is unset in Windows shells, so fall back to os.homedir(). */

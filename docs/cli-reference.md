@@ -13,6 +13,10 @@ ai-worker start [options]
 | `-p, --preset <preset>` | Pipeline preset: dev\|report\|video\|full\|custom | `dev` |
 | `-t, --task <task>` | Task description (prompted if not provided) | — |
 | `--project <name>` | Project name to run pipeline in | active project |
+| `--trade <id>` | Trade pack (built-in or `.ai-worker/trades/<id>`) | from `ai-worker init` |
+| `--port <port>` | Dashboard port | `4000` |
+| `--no-browser` | Do not open the dashboard | — |
+| `--exit` | Exit when the run finishes (scheduled runs) | keep dashboard open |
 
 **Examples:**
 ```bash
@@ -118,3 +122,34 @@ Start the MCP server in stdio mode for Claude Desktop or Cursor.
 ```bash
 ai-worker mcp-server
 ```
+
+## ai-worker init
+
+Choose trades and the AI by hand (step 2 lists providers with ✓/✗). See [ai-providers.md](ai-providers.md).
+
+| Option | Description |
+|--------|-------------|
+| `-t, --trade <ids>` | Comma list of trade ids |
+| `-p, --provider <name>` | `claude-cli`, `deepseek`, `ai-proxy`, `anthropic`, `openai`, `google`, `ollama` |
+| `--reasoning <model>` / `--fast <model>` | Model ids, e.g. `claude-cli/sonnet`, `deepseek-chat` |
+| `-y, --yes` | Accept defaults |
+
+## ai-worker windows
+
+List open windows (title, process, size) to choose a target for `operate`.
+
+## ai-worker operate
+
+Let an agent drive one app window with the mouse and keyboard. See [screen-control.md](screen-control.md).
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `-g, --goal <text>` | What to do (required) | — |
+| `-a, --app <id>` | `figma`, `capcut`, `canva`, `photoshop`, `terminal`, `generic` | `generic` |
+| `-w, --window <title>` | Bind to the window whose title contains this | the app's largest window |
+| `-m, --model <id>` | A vision model | init's reasoning model, else `claude-cli/sonnet` |
+| `--max-actions <n>` | Hard limit | `30` |
+| `--confirm` | Ask before each action | off |
+| `--dry-run` | Plan the first action only | off |
+
+Stop at any time by moving the mouse, or create `~/.ai-worker/STOP`.

@@ -23,7 +23,9 @@ export class TradeAgent extends BaseAgent {
 }
 
 export function providerOf(model: string): ProviderName {
+  if (model.startsWith('claude-cli/')) return 'claude-cli'
   if (model.startsWith('claude')) return 'anthropic'
+  if (model.startsWith('deepseek')) return 'deepseek'
   if (model.startsWith('gemini')) return 'google'
   if (model.startsWith('ollama/')) return 'ollama'
   return 'openai'
@@ -51,6 +53,7 @@ export function tradeAgentConfigs(
       maxRetries: spec.maxRetries ?? 2,
       trade: pack.id,
       receivesChecks: spec.receivesChecks ?? false,
+      ...(spec.shellAllow ? { shellAllow: spec.shellAllow } : {}),
       instructions: [agentInstructions(pack, id), FILE_CONVENTION].filter(Boolean).join('\n\n'),
     }
     const o = overrides[id] ?? {}

@@ -5,7 +5,7 @@ import type { TradePack } from '@ai-worker/shared'
 
 const HANDS = new Set([
   'text', 'repo', 'ticket', 'figma_read', 'figma_write', 'pointer', 'media_timeline', 'image',
-  'spreadsheet', 'ledger', 'doc_parse', 'browser', 'channel', 'slides',
+  'spreadsheet', 'ledger', 'doc_parse', 'browser', 'channel', 'slides', 'shell',
 ])
 const ID = /^[a-z][a-z0-9-]*$/
 
@@ -38,6 +38,10 @@ export function validateTradePack(t: Partial<TradePack>): string[] {
     for (const h of a.hands ?? []) if (!HANDS.has(h)) errs.push(`agent ${a.id}: unknown hand "${h}"`)
   }
   if (!Array.isArray(t.pipeline) || !t.pipeline.length) errs.push('pipeline must list agent ids')
+  const usesShell = (t.agents ?? []).some((a) => (a.hands ?? []).includes('shell'))
+  if (usesShell && !t.shell?.allow?.length) errs.push('agents use the shell hand but the pack has no shell.allow list')
+  for (const a of t.agents ?? []) for (const r of a.shellAllow ?? []) { try { new RegExp(r) } catch { errs.push(`agent ${a.id}: bad shellAllow regex ${r}`) } }
+  for (const r of t.shell?.allow ?? []) { try { new RegExp(r) } catch { errs.push(`shell.allow: bad regex ${r}`) } }
   for (const id of t.pipeline ?? []) if (!ids.has(id)) errs.push(`pipeline names unknown agent "${id}"`)
   if (t.status === 'preview' && !(t.missingHands ?? []).length) errs.push('a preview trade must say which hands are missing')
   return errs
