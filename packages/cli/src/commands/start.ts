@@ -1,20 +1,28 @@
+// packages/cli/src/commands/start.ts
 import { Command } from 'commander'
 import chalk from 'chalk'
 import ora from 'ora'
 import { PipelineEngine } from '@ai-worker/pipeline-engine'
+import { createDashboardServer } from '@ai-worker/dashboard-server'
 import type { PresetName, AgentId } from '@ai-worker/shared'
 import { ProjectRegistry } from '../projects.js'
-import { join } from 'path'
+import { join, resolve } from 'path'
+import { fileURLToPath } from 'url'
+import { existsSync } from 'fs'
+
+const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
 export function startCommand(): Command {
   return new Command('start')
-    .description('Start a pipeline')
+    .description('Start a pipeline (opens web dashboard automatically)')
     .option('-p, --preset <preset>', 'Preset: dev|report|video|full|custom', 'dev')
     .option('-t, --task <task>', 'Task description')
     .option('--project <name>', 'Project to run pipeline in (uses active project if not set)')
-    .action(async (opts: { preset: PresetName; task?: string; project?: string }) => {
+    .option('--port <port>', 'Dashboard server port', '4000')
+    .option('--no-browser', 'Do not open browser automatically')
+    .action(async (opts: { preset: PresetName; task?: string; project?: string; port: string; browser: boolean }) => {
+      // Resolve project config dir
       const registry = new ProjectRegistry()
-
       if (opts.project) {
         try { registry.setCurrent(opts.project) } catch { /* project not found, use cwd */ }
       }
@@ -26,45 +34,67 @@ export function startCommand(): Command {
       }
 
       const task = opts.task ?? (await promptForTask())
-
-      console.log(chalk.green(`\n⚡ AI-Worker starting — preset: ${opts.preset}\n`))
+      const port = parseInt(opts.port)
 
       const engine = new PipelineEngine()
 
-      engine.on('log', ({ agentId, line }: { agentId: AgentId; line: string }) => {
-        const colors: Partial<Record<AgentId, typeof chalk>> = {
-          pm: chalk.green, po: chalk.magenta,
-          planner: chalk.cyan, coder: chalk.blue,
-          reviewer: chalk.yellow, reporter: chalk.white,
-        }
-        const color = (colors[agentId] ?? chalk.white) as typeof chalk
-        console.log(color(`[${agentId}] ${line}`))
-      })
+      // Start dashboard server
+      // Look for built dashboard in <package-root>/../../dashboard/dist
+      const dashboardDist = resolve(__dirname, '..', '..', '..', '..', 'dashboard', 'dist')
+      const staticDir = existsSync(dashboardDist) ? dashboardDist : undefined
+      const dashboard = createDashboardServer(engine, port, staticDir)
 
-      engine.on('agentStatus', ({ agentId, status }: { agentId: AgentId; status: string }) => {
-        const icon = status === 'running' ? '▶' : status === 'done' ? '✓' : status === 'error' ? '✗' : '○'
-        console.log(chalk.gray(`  ${icon} ${agentId}: ${status}`))
+      console.log(chalk.green(`\n⚡ AI-Worker starting — preset: ${opts.preset}`))
+      console.log(chalk.cyan(`📊 Dashboard: ${dashboard.url}\n`))
+
+      // Open browser
+      if (opts.browser) {
+        const { default: open } = await import('open')
+        await open(dashboard.url)
+      }
+
+      // Wire CLI log output
+      engine.on('log', ({ agentId, line }: { agentId: AgentId; line: string }) => {
+        let colored: string
+        switch (agentId) {
+          case 'pm':       colored = chalk.green(`[${agentId}] ${line}`); break
+          case 'po':       colored = chalk.magenta(`[${agentId}] ${line}`); break
+          case 'planner':  colored = chalk.cyan(`[${agentId}] ${line}`); break
+          case 'coder':    colored = chalk.blue(`[${agentId}] ${line}`); break
+          case 'reviewer': colored = chalk.yellow(`[${agentId}] ${line}`); break
+          default:         colored = chalk.white(`[${agentId}] ${line}`)
+        }
+        process.stdout.write(colored + '\n')
       })
 
       const spinner = ora('Pipeline running...').start()
 
-      engine.on('done', ({ outputs }: { outputs: Record<string, string> }) => {
+      engine.on('done', () => {
         spinner.succeed(chalk.green('Pipeline complete!'))
-        console.log(chalk.bold('\n📋 Final output:'))
-        const lastAgent = Object.keys(outputs).pop()
-        if (lastAgent) console.log(outputs[lastAgent])
+        console.log(chalk.gray(`Dashboard still running at ${dashboard.url} — Ctrl+C to exit`))
       })
 
       engine.on('error', ({ agentId, error }: { agentId: string; error: string }) => {
-        spinner.fail(chalk.red(`Pipeline failed at ${agentId}: ${error}`))
+        spinner.fail(chalk.red(`Failed at ${agentId}: ${error}`))
+        dashboard.close()
         process.exit(1)
+      })
+
+      // Handle Ctrl+C
+      process.on('SIGINT', () => {
+        dashboard.close()
+        process.exit(0)
       })
 
       try {
         await engine.start({ preset: opts.preset, task, configDir })
       } catch {
+        dashboard.close()
         process.exit(1)
       }
+
+      // Keep process alive so dashboard remains accessible
+      await new Promise(() => {})
     })
 }
 
