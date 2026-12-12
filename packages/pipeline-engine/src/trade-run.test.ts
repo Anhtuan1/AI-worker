@@ -100,3 +100,70 @@ describe('PipelineEngine.startTrade failure', () => {
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
+
+describe('composeInput rules', () => {
+  it('gives the agent the owner rules', async () => {
+    const { composeInput } = await import('./trade-run.js')
+    const agent = { config: { name: 'Coder' } } as any
+    const s = composeInput('Do X', [], agent, undefined, undefined, undefined, ['No secrets', 'Keep URLs'])
+    expect(s).toContain('# Rules you must follow (set by the owner)\n- No secrets\n- Keep URLs')
+    expect(composeInput('Do X', [], agent)).not.toContain('Rules you must follow')
+  })
+})
+
+describe('lessons from rejections', () => {
+  it('keeps the points of a REJECT and reminds the producer in the next run', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'trade-run-'))
+    try {
+      const { readLessons, extractLessons } = await import('./lessons.js')
+      const cfg = join(dir, 'cfg')
+      const run = (writer: ScriptedAgent, editor: ScriptedAgent) => new PipelineEngine().startTrade({
+        pack: getTradePack('content'), task: 't', models: { reasoning: 'x', fast: 'x' },
+        configDir: cfg, outputRoot: dir, agents: [writer, editor], maxRevisions: 1,
+      })
+      const review = 'Problems:\n- The meta description is missing on posts/a.md\n- **Heading levels** skip from h1 to h3 in the intro\nVERDICT: REJECT'
+      await run(new ScriptedAgent({ id: 'writer' }, ['```file:posts/a.md\nhi\n```']),
+        new ScriptedAgent({ id: 'content-editor', receivesChecks: true }, [review, 'VERDICT: APPROVE']))
+      const kept = readLessons(cfg)
+      expect(kept.map((l) => l.text)).toEqual(['The meta description is missing on posts/a.md', 'Heading levels skip from h1 to h3 in the intro'])
+      expect(kept[0]).toMatchObject({ trade: 'content', agent: 'writer', reviewer: 'content-editor', hits: 1 })
+
+      // Next run: the writer is reminded, the reviewer is not; the same point again only counts up
+      const writer2 = new ScriptedAgent({ id: 'writer' }, ['```file:posts/b.md\nhi\n```'])
+      const editor2 = new ScriptedAgent({ id: 'content-editor', receivesChecks: true }, [review, 'VERDICT: APPROVE'])
+      await run(writer2, editor2)
+      expect(writer2.inputs[0]).toContain('# Lessons from earlier reviews')
+      expect(writer2.inputs[0]).toContain('- The meta description is missing on posts/a.md')
+      expect(editor2.inputs[0]).not.toContain('Lessons from earlier reviews')
+      expect(readLessons(cfg)).toHaveLength(2)
+      expect(readLessons(cfg)[0].hits).toBe(2)
+
+      expect(extractLessons('Looks fine overall.\nVERDICT: APPROVE')).toEqual([])
+      expect(extractLessons('The form posts to an endpoint that does not exist anymore. VERDICT: REJECT')).toEqual(['The form posts to an endpoint that does not exist anymore.'])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+describe('flow connections', () => {
+  it('an agent reads only the agents it is connected to; a reviewer sends back to the chosen agent', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'trade-run-'))
+    try {
+      const a = new ScriptedAgent({ id: 'strategist' }, ['PLAN-A'])
+      const b = new ScriptedAgent({ id: 'researcher' }, ['NOTES-B'])
+      const w = new ScriptedAgent({ id: 'writer', from: ['strategist'] }, ['```file:posts/a.md\nv1\n```', '```file:posts/a.md\nv2\n```'])
+      const s = new ScriptedAgent({ id: 'researcher2' }, ['```file:x.md\nhi\n```'])
+      const ed = new ScriptedAgent({ id: 'content-editor', receivesChecks: true, sendBackTo: 'writer' }, ['- wrong tone in the intro paragraph\nVERDICT: REJECT', 'VERDICT: APPROVE'])
+      const r = await new PipelineEngine().startTrade({
+        pack: getTradePack('content'), task: 't', models: { reasoning: 'x', fast: 'x' },
+        configDir: join(dir, 'cfg'), outputRoot: dir, agents: [a, b, w, s, ed], maxRevisions: 1,
+      })
+      expect(r.verdict).toBe('approved')
+      expect(w.inputs[0]).toContain('PLAN-A')
+      expect(w.inputs[0]).not.toContain('NOTES-B')
+      // The writer (not the nearest producer researcher2) was sent back
+      expect(w.inputs).toHaveLength(2)
+      expect(s.inputs).toHaveLength(1)
+      expect(w.inputs[1]).toContain('wrong tone')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+})

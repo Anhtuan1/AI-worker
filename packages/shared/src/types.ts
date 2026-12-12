@@ -28,6 +28,14 @@ export interface AgentConfig {
   receivesChecks?: boolean
   /** Shell hand: only these of the pack's commands (regex, anchored); default all of shell.allow */
   shellAllow?: string[]
+  /** Skill ids from the skill library, attached by the owner */
+  skills?: string[]
+  /** Text of those skills (filled by the CLI when it loads the project) */
+  skillsText?: string
+  /** Flow: earlier agents whose results this agent reads (default: every earlier agent) */
+  from?: AgentId[]
+  /** Flow, reviewers: who revises after a rejection */
+  sendBackTo?: AgentId
 }
 
 export interface PipelineRule {
@@ -45,6 +53,10 @@ export interface BusinessRule {
   id: string
   description: string
   enforcer: AgentId | 'pipeline'
+  /** Only for this trade (absent = every trade) */
+  trade?: string
+  /** Switched off by the owner (default on) */
+  enabled?: boolean
 }
 
 export interface PendingQuestion {
@@ -69,6 +81,7 @@ export interface AgentStateEntry {
   name?: string
   emoji?: string
   color?: string
+  model?: string
 }
 
 export interface PipelineState {
@@ -165,6 +178,10 @@ export interface TradeAgentSpec {
   /** Shell hand: only these of the pack's commands (regex, anchored); default all of shell.allow */
   shellAllow?: string[]
   maxRetries?: number
+  /** Flow: earlier agents whose results this agent reads (default: every earlier agent) */
+  from?: AgentId[]
+  /** Flow, reviewers: the agent that revises when this reviewer rejects (default: the nearest earlier non-reviewer) */
+  sendBackTo?: AgentId
 }
 
 export interface TradeCheckSpec {
@@ -200,6 +217,8 @@ export interface TradePack {
   starterTasks: string[]
   /** Lets agents with the "shell" hand run allowlisted commands (see docs/shell-hand.md) */
   shell?: ShellPolicySpec
+  /** Times a reviewer may send work back before the run ends as rejected (default 1) */
+  maxRevisions?: number
   /** Set by the loader: folder the pack came from */
   dir?: string
 }

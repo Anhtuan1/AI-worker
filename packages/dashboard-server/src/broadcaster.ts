@@ -7,15 +7,21 @@ type AnyWs = Pick<WebSocket, 'readyState' | 'send'>
 export class Broadcaster {
   private clients = new Set<AnyWs>()
 
-  constructor(engine: PipelineEngine) {
-    engine.on('log', (data) => this.broadcast({ type: 'log', ...data }))
-    engine.on('agentStatus', (data) => this.broadcast({ type: 'agentStatus', ...data }))
-    engine.on('pipelineStatus', (data) => this.broadcast({ type: 'pipelineStatus', ...data }))
-    engine.on('done', (data) => this.broadcast({ type: 'done', ...data }))
-    engine.on('error', (data) => this.broadcast({ type: 'error', ...data }))
-    engine.on('start', (state) => this.broadcast({ type: 'init', state }))
-    engine.on('paused',  () => this.broadcast({ type: 'pipelineStatus', status: 'paused' }))
-    engine.on('resumed', () => this.broadcast({ type: 'pipelineStatus', status: 'running' }))
+  constructor(engine?: PipelineEngine) {
+    if (engine) this.attach(engine)
+  }
+
+  /** Stream an engine's events; with a key every message carries `runKey` so the dashboard can tell runs apart. */
+  attach(engine: PipelineEngine, key?: string): void {
+    const tag = (m: object) => this.broadcast(key ? { ...m, runKey: key } : m)
+    engine.on('log', (data) => tag({ type: 'log', ...data }))
+    engine.on('agentStatus', (data) => tag({ type: 'agentStatus', ...data }))
+    engine.on('pipelineStatus', (data) => tag({ type: 'pipelineStatus', ...data }))
+    engine.on('done', (data) => tag({ type: 'done', ...data }))
+    engine.on('error', (data) => tag({ type: 'error', ...data }))
+    engine.on('start', (state) => tag({ type: 'init', state }))
+    engine.on('paused',  () => tag({ type: 'pipelineStatus', status: 'paused' }))
+    engine.on('resumed', () => tag({ type: 'pipelineStatus', status: 'running' }))
   }
 
   addClient(ws: AnyWs): void {

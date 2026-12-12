@@ -43,6 +43,10 @@ export function validateTradePack(t: Partial<TradePack>): string[] {
   for (const a of t.agents ?? []) for (const r of a.shellAllow ?? []) { try { new RegExp(r) } catch { errs.push(`agent ${a.id}: bad shellAllow regex ${r}`) } }
   for (const r of t.shell?.allow ?? []) { try { new RegExp(r) } catch { errs.push(`shell.allow: bad regex ${r}`) } }
   for (const id of t.pipeline ?? []) if (!ids.has(id)) errs.push(`pipeline names unknown agent "${id}"`)
+  for (const a of t.agents ?? []) {
+    for (const f of a.from ?? []) if (!ids.has(f) || f === a.id) errs.push(`agent ${a.id}: from names unknown agent "${f}"`)
+    if (a.sendBackTo && (!ids.has(a.sendBackTo) || a.sendBackTo === a.id)) errs.push(`agent ${a.id}: sendBackTo names unknown agent "${a.sendBackTo}"`)
+  }
   if (t.status === 'preview' && !(t.missingHands ?? []).length) errs.push('a preview trade must say which hands are missing')
   return errs
 }

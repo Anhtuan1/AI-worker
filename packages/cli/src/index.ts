@@ -21,6 +21,7 @@ import { approvalsCommand } from './commands/approvals.js'
 import { initCommand } from './commands/init.js'
 import { tradesCommand } from './commands/trades.js'
 import { operateCommand, windowsCommand } from './commands/operate.js'
+import { autostartCommand } from './commands/autostart.js'
 
 const program = new Command()
   .name('ai-worker')
@@ -42,5 +43,6 @@ program.addCommand(checkAiCommand())
 program.addCommand(approvalsCommand())
 program.addCommand(operateCommand())
 program.addCommand(windowsCommand())
+program.addCommand(autostartCommand())
 
 program.parse()

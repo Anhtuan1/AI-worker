@@ -7,6 +7,7 @@ import { createDashboardServer } from '@ai-worker/dashboard-server'
 import type { PresetName, AgentId } from '@ai-worker/shared'
 import { ProjectRegistry } from '../projects.js'
 import { join } from 'path'
+import { existsSync } from 'fs'
 import { findDashboardDist } from '../dashboard-dist.js'
 import { getTradePack } from '@ai-worker/agent-runtime'
 import { readCompany, readAgentOverrides, projectTradesDir } from '../company.js'
@@ -27,7 +28,8 @@ export function startCommand(): Command {
       if (opts.project) {
         try { registry.setCurrent(opts.project) } catch { /* project not found, use cwd */ }
       }
-      const current = registry.getCurrent()
+      // A folder with its own .ai-worker/ wins over the active project unless --project is given
+      const current = !opts.project && existsSync(join(process.cwd(), '.ai-worker')) ? null : registry.getCurrent()
       const configDir = current ? join(current.path, '.ai-worker') : join(process.cwd(), '.ai-worker')
 
       if (current) {
@@ -55,7 +57,7 @@ export function startCommand(): Command {
       const staticDir = findDashboardDist()
       const dashboard = createDashboardServer(engine, port, staticDir)
 
-      console.log(chalk.green(`\n⚡ AI-Worker starting — ${pack ? `trade: ${pack.name_vi} (${pack.id})` : `preset: ${opts.preset ?? 'dev'}`}`))
+      console.log(chalk.green(`\n⚡ AI-Worker starting — ${pack ? `trade: ${pack.name} (${pack.id})` : `preset: ${opts.preset ?? 'dev'}`}`))
       console.log(chalk.cyan(`📊 Dashboard: ${dashboard.url}\n`))
 
       // Open browser

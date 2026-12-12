@@ -11,8 +11,8 @@ import { tradeAgentConfigs } from './build.js'
 describe('built-in trade packs', () => {
   const packs = listTradePacks()
 
-  it('ships the seven trades, all valid, with instructions for every agent', () => {
-    expect(packs.map((p) => p.id)).toEqual(['software', 'design', 'video', 'content', 'accounting', 'finance', 'consulting'])
+  it('ships the eight trades (seven trades + the always-on PO), all valid, with instructions for every agent', () => {
+    expect(packs.map((p) => p.id)).toEqual(['software', 'design', 'video', 'content', 'accounting', 'finance', 'consulting', 'po'])
     for (const p of packs) {
       expect(validateTradePack(p)).toEqual([])
       for (const c of tradeAgentConfigs(p, { reasoning: 'claude-sonnet-4-6', fast: 'claude-haiku-4-5' })) {
@@ -49,7 +49,7 @@ describe('built-in trade packs', () => {
       mkdirSync(join(dir, 'software'))
       writeFileSync(join(dir, 'software', 'trade.json'), JSON.stringify(own))
       expect(getTradePack('software', [dir]).name).toBe('Our software shop')
-      expect(listTradePacks([dir])).toHaveLength(7)
+      expect(listTradePacks([dir])).toHaveLength(8)
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 

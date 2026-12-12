@@ -30,7 +30,7 @@ export function initCommand(): Command {
       const packs = listTradePacks([projectTradesDir(configDir)])
       const ask = opts.yes ? null : prompt()
 
-      console.log(chalk.green.bold('\n⚡ AI-Worker — thiết lập công ty / company setup\n'))
+      console.log(chalk.green.bold('\n⚡ AI-Worker — company setup\n'))
       const existing = readCompany(configDir)
       if (existing) console.log(chalk.gray(`Current: ${existing.trades.join(', ')} (default ${existing.defaultTrade}). Agent files you edited are kept.\n`))
 
@@ -44,13 +44,13 @@ export function initCommand(): Command {
           return p
         })
       } else {
-        console.log(chalk.bold('1. Bạn làm lĩnh vực nào? / Which trade(s)?\n'))
+        console.log(chalk.bold('1. Which trade(s)?\n'))
         packs.forEach((p, i) => {
-          console.log(`  ${chalk.cyan(String(i + 1).padStart(2))}. ${statusBadge(p)} ${chalk.bold(p.name_vi)} ${chalk.gray(`(${p.name})`)}`)
-          console.log(chalk.gray(`        ${p.description_vi}`))
+          console.log(`  ${chalk.cyan(String(i + 1).padStart(2))}. ${statusBadge(p)} ${chalk.bold(p.name)}`)
+          console.log(chalk.gray(`        ${p.description}`))
         })
-        console.log(chalk.gray('\n  preview = tạo bản nháp; công cụ quyết định của ngành chưa có (xem "ai-worker trades show <id>")'))
-        const answer = ask ? await ask('\n  Chọn số, cách nhau bởi dấu phẩy [1]: ') : '1'
+        console.log(chalk.gray('\n  preview = produces drafts; the trade\'s decision tools are not built yet (see "ai-worker trades show <id>")'))
+        const answer = ask ? await ask('\n  Pick numbers, comma-separated [1]: ') : '1'
         const nums = (answer.trim() || '1').split(',').map((s) => parseInt(s.trim(), 10) - 1)
         chosen = [...new Set(nums.filter((n) => n >= 0 && n < packs.length))].map((n) => packs[n])
         if (!chosen.length) chosen = [packs[0]]
@@ -66,19 +66,19 @@ export function initCommand(): Command {
         if (!m) throw new Error(`Unknown provider "${opts.provider}". Use: ${Object.keys(PROVIDER_MODELS).join(', ')}`)
         models = { ...m }
       } else if (ask) {
-        console.log(chalk.bold('\n2. Chọn AI (thủ công) / Choose the AI\n'))
+        console.log(chalk.bold('\n2. Choose the AI\n'))
         PROVIDERS.forEach((p, i) => {
           const mark = avail[p.id] ? chalk.green('✓') : chalk.gray('✗')
-          const need = avail[p.id] ? '' : chalk.gray(` — cần ${p.needs.join(', ')}`)
-          console.log(`  ${chalk.cyan(String(i + 1).padStart(2))}. ${mark} ${p.label} ${chalk.gray(`[${p.cost}${p.vision ? '' : ', không xem ảnh'}]`)}${need}`)
+          const need = avail[p.id] ? '' : chalk.gray(` — needs ${p.needs.join(', ')}`)
+          console.log(`  ${chalk.cyan(String(i + 1).padStart(2))}. ${mark} ${p.label} ${chalk.gray(`[${p.cost}${p.vision ? '' : ', no images'}]`)}${need}`)
         })
         const recommended = PROVIDERS.findIndex((p) => p.id === choices[0]?.provider) + 1 || 1
-        models.reasoning = await pickModel(ask, 'Agent lập kế hoạch & sản xuất (reasoning)', recommended, 'reasoning')
-        models.fast = await pickModel(ask, 'Agent review & việc nhẹ (fast)', recommended, 'fast')
+        models.reasoning = await pickModel(ask, 'Planning & producing agents (reasoning)', recommended, 'reasoning')
+        models.fast = await pickModel(ask, 'Review & light-work agents (fast)', recommended, 'fast')
 
         for (const model of [models.reasoning, models.fast]) await ensureCredentials(ask, model)
 
-        if (/^y/i.test((await ask(chalk.bold('\n  Chọn model riêng cho từng agent? [y/N]: '))).trim())) {
+        if (/^y/i.test((await ask(chalk.bold('\n  Choose a model per agent? [y/N]: '))).trim())) {
           for (const p of chosen) for (const id of p.pipeline) {
             const a = p.agents.find((x) => x.id === id)!
             const def = models[a.tier]
@@ -96,22 +96,22 @@ export function initCommand(): Command {
       // 3. Default trade
       let defaultTrade = chosen[0].id
       if (ask && chosen.length > 1) {
-        const a = (await ask(`\n3. Ngành mặc định khi chạy "ai-worker start" [${defaultTrade}]: `)).trim()
+        const a = (await ask(`\n3. Default trade when running "ai-worker start" [${defaultTrade}]: `)).trim()
         if (chosen.some((p) => p.id === a)) defaultTrade = a
       }
       ask?.close()
 
       const { created, kept } = writeCompany(configDir, chosen, defaultTrade, models, perAgent)
 
-      console.log(chalk.green.bold('\n✓ Đã tạo đội agent / Team created\n'))
+      console.log(chalk.green.bold('\n✓ Team created\n'))
       for (const p of chosen) {
-        console.log(`  ${statusBadge(p)} ${chalk.bold(p.name_vi)}: ${p.pipeline.map((id) => p.agents.find((a) => a.id === id)!.emoji + ' ' + id).join(' → ')}`)
-        if (p.status === 'preview') console.log(chalk.yellow(`           chưa có: ${p.missingHands.join(', ')}`))
+        console.log(`  ${statusBadge(p)} ${chalk.bold(p.name)}: ${p.pipeline.map((id) => p.agents.find((a) => a.id === id)!.emoji + ' ' + id).join(' → ')}`)
+        if (p.status === 'preview') console.log(chalk.yellow(`           missing: ${p.missingHands.join(', ')}`))
       }
       console.log(chalk.gray(`\n  Models: reasoning=${models.reasoning} · fast=${models.fast}`))
       console.log(chalk.gray(`  Files: .ai-worker/company.json, .ai-worker/agents/ (${created.length} new${kept.length ? `, ${kept.length} kept` : ''}), .ai-worker/rules/business.json`))
       const first = chosen.find((p) => p.id === defaultTrade)!
-      console.log(chalk.bold('\n  Chạy thử / Try:'))
+      console.log(chalk.bold('\n  Try:'))
       console.log(chalk.cyan(`    ai-worker start --task "${first.starterTasks[0] ?? 'Describe your task'}"`))
       console.log(chalk.gray('    (other trades: --trade <id>; models per agent: edit .ai-worker/agents/<id>.json)\n'))
     })
@@ -121,12 +121,12 @@ type Ask = ((q: string) => Promise<string>) & { close(): void }
 
 /** Pick a provider by number (Enter = recommended), then one of its models, or type any model id. */
 async function pickModel(ask: Ask, label: string, recommended: number, tier: ModelTier): Promise<string> {
-  const a = (await ask(`\n  ${chalk.bold(label)} — số nhà cung cấp hoặc gõ tên model [${recommended}]: `)).trim()
+  const a = (await ask(`\n  ${chalk.bold(label)} — provider number or model name [${recommended}]: `)).trim()
   if (a && !/^\d+$/.test(a)) return a
   const p = PROVIDERS[(parseInt(a || String(recommended), 10) || recommended) - 1] ?? PROVIDERS[recommended - 1]
   const options = [...new Set([p.models[tier], p.models.reasoning, p.models.fast, ...p.more])]
   if (options.length === 1) return options[0]
-  options.forEach((m, i) => console.log(`     ${chalk.cyan(String(i + 1))}. ${m}${i === 0 ? chalk.gray(' (gợi ý)') : ''}`))
+  options.forEach((m, i) => console.log(`     ${chalk.cyan(String(i + 1))}. ${m}${i === 0 ? chalk.gray(' (suggested)') : ''}`))
   const n = parseInt((await ask('     Model [1]: ')).trim() || '1', 10) - 1
   return options[n] ?? options[0]
 }
@@ -136,14 +136,14 @@ async function ensureCredentials(ask: Ask, model: string): Promise<void> {
   if (!model.startsWith('deepseek')) return
   const v = process.env.DEEPSEEK_API_KEY
   if (v && !/^your_/.test(v)) return
-  const key = (await ask(chalk.yellow('     DEEPSEEK_API_KEY chưa có. Dán key để lưu vào .env (Enter để bỏ qua): '))).trim()
+  const key = (await ask(chalk.yellow('     DEEPSEEK_API_KEY is not set. Paste a key to save it to .env (Enter to skip): '))).trim()
   if (!key) return
   const envFile = join(process.cwd(), '.env')
   const cur = existsSync(envFile) ? readFileSync(envFile, 'utf8') : ''
   const next = /^DEEPSEEK_API_KEY=.*$/m.test(cur) ? cur.replace(/^DEEPSEEK_API_KEY=.*$/m, `DEEPSEEK_API_KEY=${key}`) : `${cur.replace(/\n?$/, '\n')}DEEPSEEK_API_KEY=${key}\n`
   writeFileSync(envFile, next)
   process.env.DEEPSEEK_API_KEY = key
-  console.log(chalk.green('     ✓ Đã lưu vào .env'))
+  console.log(chalk.green('     ✓ Saved to .env'))
 }
 
 function prompt() {

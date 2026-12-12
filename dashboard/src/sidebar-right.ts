@@ -3,25 +3,6 @@ import type { DashboardState } from './state.js'
 import { emojiOf, nameOf } from './agent-style.js'
 import type { AgentId } from '../../packages/shared/src/types.js'
 
-const AGENT_TOOLS: Record<AgentId, string[]> = {
-  pm:       ['question_ask', 'jira_read'],
-  po:       ['question_ask', 'jira_read'],
-  planner:  ['fs_read', 'jira_read'],
-  coder:    ['fs_read', 'fs_write', 'github_push'],
-  reviewer: ['fs_read'],
-  reporter: ['fs_write'],
-}
-
-const MODELS = [
-  'claude-opus-4', 'claude-sonnet-4-6', 'claude-haiku-4-5',
-  'gpt-4o', 'gpt-4o-mini', 'gemini-2.0-flash', 'ollama/llama3',
-]
-
-const DEFAULT_MODELS: Record<AgentId, string> = {
-  pm: 'claude-sonnet-4-6', po: 'claude-sonnet-4-6', planner: 'claude-sonnet-4-6',
-  coder: 'gpt-4o', reviewer: 'gemini-2.0-flash', reporter: 'claude-sonnet-4-6',
-}
-
 export class SidebarRight {
   private el: HTMLElement
 
@@ -36,15 +17,13 @@ export class SidebarRight {
     if (!id || !state.pipeline?.agents[id]) {
       this.el.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-dim);font-size:10px;font-family:var(--font-mono)">
-          Click an agent to inspect
+          Click an agent to see details
         </div>
       `
       return
     }
 
     const a = state.pipeline.agents[id]
-    const model = DEFAULT_MODELS[id]
-    const tools = AGENT_TOOLS[id] ?? []
     const emoji = escapeHtml(emojiOf(id, a))
     const logs = a.logs
     const lastOutput = logs.slice(-3).join('\n')
@@ -57,9 +36,7 @@ export class SidebarRight {
 
       <div class="detail-section">
         <label>AI MODEL</label>
-        <select class="model-select">
-          ${MODELS.map((m) => `<option ${m === model ? 'selected' : ''}>${m}</option>`).join('')}
-        </select>
+        <div class="detail-val">${escapeHtml(a.model ?? '—')}</div>
       </div>
 
       <div class="detail-section">
@@ -78,13 +55,6 @@ export class SidebarRight {
         </div>
         <div class="progress-bar">
           <div class="progress-fill" style="width:${progressPct(a.status)}%"></div>
-        </div>
-      </div>
-
-      <div class="detail-section">
-        <label>MCP TOOLS</label>
-        <div class="tool-tags">
-          ${tools.map((t) => `<div class="tool-tag active">${t}</div>`).join('')}
         </div>
       </div>
 

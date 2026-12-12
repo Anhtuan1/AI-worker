@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'path'
 import type { AgentConfig, CompanyConfig, ModelTier, TradePack } from '@ai-worker/shared'
 import { tradeAgentConfigs } from '@ai-worker/agent-runtime'
+import { skillsText } from './skills.js'
 
 /** Read .ai-worker/company.json written by `ai-worker init` (undefined before init). */
 export function readCompany(configDir: string): CompanyConfig | undefined {
@@ -17,7 +18,9 @@ export function readAgentOverrides(configDir: string): Record<string, Partial<Ag
   for (const f of readdirSync(dir)) {
     if (!f.endsWith('.json')) continue
     const cfg = JSON.parse(readFileSync(join(dir, f), 'utf8')) as Partial<AgentConfig>
-    out[cfg.id ?? f.replace(/\.json$/, '')] = cfg
+    // Skills the owner attached: their text goes into the agent's instructions
+    const text = skillsText(cfg.skills, configDir)
+    out[cfg.id ?? f.replace(/\.json$/, '')] = text ? { ...cfg, skillsText: text } : cfg
   }
   return out
 }

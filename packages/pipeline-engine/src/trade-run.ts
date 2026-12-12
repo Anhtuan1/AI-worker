@@ -6,6 +6,9 @@ import type { Artifact, BaseAgent } from '@ai-worker/agent-runtime'
 
 const MAX_PRIOR_CHARS = 15000
 
+/** Long output keeps its start and, mostly, its end: the conclusion comes after the command transcript. */
+const clip = (s: string) => s.length <= MAX_PRIOR_CHARS ? s : `${s.slice(0, 2000)}\n…(middle left out)…\n${s.slice(2000 - MAX_PRIOR_CHARS)}`
+
 export interface StepRecord {
   agentId: string
   name: string
@@ -17,12 +20,14 @@ export interface StepRecord {
 /** Input for one agent: the task, what earlier agents produced, and (for reviewers) the check report. */
 export interface ShellBrief { cwd: string; allow: string[]; deliverables: string; output: string }
 
-export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent, checks?: CheckResult[], feedback?: string, shell?: ShellBrief): string {
+export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent, checks?: CheckResult[], feedback?: string, shell?: ShellBrief, rules: string[] = [], lessons: string[] = []): string {
   const parts = [`# Task\n${task}`]
+  if (rules.length) parts.push(`# Rules you must follow (set by the owner)\n${rules.map((r) => `- ${r}`).join('\n')}`)
+  if (lessons.length) parts.push(`# Lessons from earlier reviews (reviewers rejected these before; do not repeat them)\n${lessons.map((r) => `- ${r}`).join('\n')}`)
   if (steps.length) {
     parts.push('# Work so far')
     for (const s of steps) {
-      const body = s.output.length > MAX_PRIOR_CHARS ? s.output.slice(0, MAX_PRIOR_CHARS) + '\n…(truncated)' : s.output
+      const body = clip(s.output)
       parts.push(`## ${s.name} (${s.agentId})${s.revision ? ` — revision ${s.revision}` : ''}\n${body}`)
     }
   }

@@ -1,15 +1,10 @@
 // dashboard/src/sidebar-left.ts
 import type { DashboardState } from './state.js'
+import { runBadge } from './api.js'
 import { colorOf, emojiOf, nameOf } from './agent-style.js'
 import type { AgentId } from '../../packages/shared/src/types.js'
 
 const SOURCE_ICON: Record<string, string> = { github: '🐙', jira: '📌', figma: '🎨', slack: '💬' }
-
-const MOCK_HISTORY = [
-  { title: 'Build auth module', time: 'Today 14:32', status: 'done' },
-  { title: 'Generate API report', time: 'Today 11:05', status: 'done' },
-  { title: 'Video script gen',   time: 'Yesterday',   status: 'fail' },
-]
 
 export class SidebarLeft {
   private el: HTMLElement
@@ -24,7 +19,8 @@ export class SidebarLeft {
     onShowQuestions: () => void,
     onSelectAgent: (id: AgentId) => void,
     onMarkRead: () => void = () => {},
-    onDecide: (id: string, decision: 'approve' | 'reject') => void = () => {}
+    onDecide: (id: string, decision: 'approve' | 'reject') => void = () => {},
+    private onOpenRun: (project: string, id: string) => void = () => {}
   ) {
     this.el = el
     this.onShowQuestions = onShowQuestions
@@ -46,7 +42,7 @@ export class SidebarLeft {
     this.el.innerHTML = `
       <!-- Workers -->
       <div class="sidebar-section">
-        <h4>Workers</h4>
+        <h4>Team</h4>
         ${agents.map(([id, a]) => {
           const color = colorOf(id, a)
           const emoji = escapeHtml(emojiOf(id, a))
@@ -59,10 +55,7 @@ export class SidebarLeft {
               </div>
             </div>
           `
-        }).join('') || '<div class="text-dim" style="font-size:9px;padding:4px 7px">No pipeline running</div>'}
-        <div class="worker-item" style="border:1px dashed var(--border);color:var(--text-dim);font-size:10px;cursor:pointer">
-          <span>＋</span> Add Worker
-        </div>
+        }).join('') || '<div class="text-dim" style="font-size:9px;padding:4px 7px">Nothing running</div>'}
       </div>
 
       <!-- Questions -->
@@ -71,14 +64,14 @@ export class SidebarLeft {
           Questions
           <span class="question-badge ${qCount === 0 ? 'hidden' : ''}">${qCount}</span>
         </h4>
-        ${qCount > 0 ? `<div class="text-orange" style="font-size:9px">${qCount} pending — click to answer</div>` : '<div class="text-dim" style="font-size:9px">No pending questions</div>'}
+        ${qCount > 0 ? `<div class="text-orange" style="font-size:9px">${qCount} pending — click to answer</div>` : '<div class="text-dim" style="font-size:9px">No questions</div>'}
       </div>
 
       <!-- Approvals: external writes waiting for a person -->
       ${state.approvals.length ? `
       <div class="sidebar-section">
         <h4 style="display:flex;align-items:center">
-          Approvals
+          Waiting for approval
           <span class="question-badge">${state.approvals.length}</span>
         </h4>
         ${state.approvals.map((a) => `
@@ -109,7 +102,7 @@ export class SidebarLeft {
       <!-- Team notifications -->
       <div class="sidebar-section">
         <h4 style="display:flex;align-items:center">
-          Team
+          Group
           <span class="question-badge ${unread === 0 ? 'hidden' : ''}">${unread}</span>
           ${unread ? '<span id="notif-read" class="text-dim" style="margin-left:auto;font-size:9px;cursor:pointer">mark read</span>' : ''}
         </h4>
@@ -121,25 +114,25 @@ export class SidebarLeft {
             ${n.detail ? `<div class="history-time">${escapeHtml(n.detail)}</div>` : ''}
             <div class="history-time">${new Date(n.createdAt).toLocaleTimeString()}</div>
           </div>
-        `).join('') || '<div class="text-dim" style="font-size:9px">No team activity yet</div>'}
+        `).join('') || '<div class="text-dim" style="font-size:9px">No activity yet</div>'}
       </div>
 
       <!-- History label -->
       <div class="sidebar-section" style="flex-shrink:0">
-        <h4>History</h4>
+        <h4>Run history</h4>
       </div>
 
       <!-- History list -->
       <div class="history-list">
-        ${MOCK_HISTORY.map((h) => `
-          <div class="history-item">
-            <div class="history-title">${h.title}</div>
-            <div class="history-time">${h.time}</div>
-            <span class="hbadge hbadge-${h.status === 'done' ? 'done' : 'fail'}">
-              ${h.status === 'done' ? '✓ done' : '✗ failed'}
-            </span>
-          </div>
-        `).join('')}
+        ${state.runs.slice(0, 12).map((r) => {
+          const b = runBadge(r)
+          return `
+          <button class="history-item hist-link" data-hist="${escapeHtml(r.id)}" data-hist-project="${escapeHtml(r.project)}">
+            <div class="history-title">${escapeHtml((r.task || r.trade).slice(0, 70))}</div>
+            <div class="history-time">${escapeHtml(r.project)} · ${new Date(r.startedAt).toLocaleString('en-GB')}</div>
+            <span class="wb-badge ${b.cls}">${b.text}</span>
+          </button>`
+        }).join('') || '<div class="text-dim" style="font-size:11px;padding:0 10px">None yet</div>'}
       </div>
     `
 
@@ -150,6 +143,8 @@ export class SidebarLeft {
         this.onSelectAgent(id)
       })
     })
+    this.el.querySelectorAll<HTMLElement>('[data-hist]').forEach((el) =>
+      el.addEventListener('click', () => this.onOpenRun(el.dataset.histProject!, el.dataset.hist!)))
     this.el.querySelector('#questions-toggle')?.addEventListener('click', this.onShowQuestions)
     this.el.querySelector('#notif-read')?.addEventListener('click', this.onMarkRead)
     this.el.querySelectorAll<HTMLElement>('[data-approve]').forEach((el) =>

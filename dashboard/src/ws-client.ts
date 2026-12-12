@@ -44,7 +44,10 @@ export class WsClient {
     }
   }
 
-  pause(): void  { this.send({ type: 'pause' }) }
-  resume(): void { this.send({ type: 'resume' }) }
+  /** The run the dashboard is watching (queue item id); controls go to it */
+  runKey?: string
+  pause(): void  { this.send({ type: 'pause', runKey: this.runKey }) }
+  stop(): void   { this.send({ type: 'stop', runKey: this.runKey }) }
+  resume(): void { this.send({ type: 'resume', runKey: this.runKey }) }
   answer(id: string, answer: string): void { this.send({ type: 'answer', id, answer }) }
 }

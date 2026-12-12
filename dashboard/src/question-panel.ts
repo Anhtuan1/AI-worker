@@ -5,6 +5,7 @@ import type { WsClient } from './ws-client.js'
 export class QuestionPanel {
   private el: HTMLElement
   private ws: WsClient
+  private shown: string | null = null
 
   constructor(el: HTMLElement, state: DashboardState, ws: WsClient) {
     this.el = el
@@ -21,6 +22,10 @@ export class QuestionPanel {
 
   private render(state: DashboardState): void {
     const questions = state.pendingQuestions
+    // Re-render only when the list changes: other updates must not wipe a half-typed answer
+    const key = questions.map((q) => q.id).join()
+    if (key === this.shown) return
+    this.shown = key
     if (questions.length === 0) {
       this.hide()
       return

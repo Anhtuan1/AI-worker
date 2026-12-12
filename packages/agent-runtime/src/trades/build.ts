@@ -54,11 +54,16 @@ export function tradeAgentConfigs(
       trade: pack.id,
       receivesChecks: spec.receivesChecks ?? false,
       ...(spec.shellAllow ? { shellAllow: spec.shellAllow } : {}),
+      ...(spec.from ? { from: spec.from } : {}),
+      ...(spec.sendBackTo ? { sendBackTo: spec.sendBackTo } : {}),
       instructions: [agentInstructions(pack, id), FILE_CONVENTION].filter(Boolean).join('\n\n'),
     }
     const o = overrides[id] ?? {}
     const merged = { ...base, ...o }
     if (o.model && !o.provider) merged.provider = providerOf(o.model)
+    // The project's own instructions replace the pack's; the file convention always stays
+    if (o.instructions) merged.instructions = [o.instructions, FILE_CONVENTION].join('\n\n')
+    if (o.skillsText) merged.instructions = `${merged.instructions}\n\n# Skills\n${o.skillsText}`
     return merged
   })
 }

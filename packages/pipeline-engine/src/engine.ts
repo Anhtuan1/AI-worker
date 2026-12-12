@@ -4,8 +4,9 @@ import { buildAgentsForPreset, buildAgentsForTrade } from '@ai-worker/agent-runt
 import type { BaseAgent } from '@ai-worker/agent-runtime'
 import { PipelineStateManager } from './state.js'
 import { RulesEngine } from './rules-engine.js'
-import { join } from 'path'
-import { mkdirSync } from 'fs'
+import { addLessons, extractLessons, lessonsFor } from './lessons.js'
+import { basename, join } from 'path'
+import { mkdirSync, writeFileSync } from 'fs'
 import { ArtifactSet, composeInput, rejected, saveStep, writeSummary, type StepRecord } from './trade-run.js'
 import { extractRuns, formatResults, runCommand, shellPolicy, type ShellPolicy } from './shell.js'
 
@@ -40,6 +41,8 @@ export class PipelineEngine extends EventEmitter {
   private agents: BaseAgent[] = []
   private rulesEngine!: RulesEngine
   private paused = false
+  private stopRun: ((e: Error) => void) | null = null
+  private stopped: Error | null = null
 
   async start(options: {
     preset: PresetName
@@ -85,27 +88,42 @@ export class PipelineEngine extends EventEmitter {
 
     const state = this.stateManager.get()
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
+    this.paused = false
+    this.stopped = null
     const outputDir = join(options.outputRoot ?? join(process.cwd(), 'output'), `${stamp}-${pack.id}-${state.id.slice(0, 8)}`)
     mkdirSync(outputDir, { recursive: true })
     state.trade = pack.id
     state.outputDir = outputDir
     for (const a of this.agents) {
-      Object.assign(state.agents[a.config.id], { name: a.config.name, emoji: a.config.emoji, color: a.config.color })
+      Object.assign(state.agents[a.config.id], { name: a.config.name, emoji: a.config.emoji, color: a.config.color, model: a.config.model })
     }
     this.wireAgents()
     this.emit('start', state)
 
+    const writeMeta = (status: string, verdict?: string) => writeFileSync(join(outputDir, 'run.json'), JSON.stringify({
+      id: state.id, trade: pack.id, task, status, verdict, startedAt: state.startedAt,
+      finishedAt: status === 'running' ? undefined : Date.now(),
+      agents: this.agents.map((a) => ({ id: a.config.id, name: a.config.name, emoji: a.config.emoji, model: a.config.model })),
+    }, null, 2), 'utf8')
+    writeMeta('running')
+
     const artifacts = new ArtifactSet(outputDir)
     const steps: StepRecord[] = []
     const outputs: Record<string, string> = {}
-    const maxRevisions = options.maxRevisions ?? 1
+    const maxRevisions = options.maxRevisions ?? pack.maxRevisions ?? 1
+    // The project's business rules (rules/business.json) plus the pack's own, minus those switched off
+    const projectRules = this.rulesEngine.getBusinessRules().filter((r) => !r.trade || r.trade === pack.id)
+    const rules = [
+      ...projectRules.filter((r) => r.enabled !== false).map((r) => r.description),
+      ...pack.businessRules.filter((r) => !projectRules.some((x) => x.id === `${pack.id}.${r.id}`)).map((r) => r.description),
+    ]
     let verdict: TradeRunResult['verdict'] = 'no-review'
     let stepNo = 0
 
     const policy: ShellPolicy | undefined = pack.shell
       ? shellPolicy(pack.shell, options.projectRoot ?? join(configDir, '..'))
       : undefined
-    const vars = { deliverables: join(outputDir, 'deliverables'), output: outputDir }
+    const vars: Record<string, string> = { deliverables: join(outputDir, 'deliverables'), output: outputDir, ...(pack.dir ? { pack: pack.dir } : {}) }
 
     const runStep = async (agent: BaseAgent, revision: number, feedback?: string): Promise<StepRecord> => {
       await this.waitIfPaused()
@@ -114,7 +132,10 @@ export class PipelineEngine extends EventEmitter {
       const shell = policy && agent.config.hands?.includes('shell')
         ? (own ? { ...policy, allow: own.map((r) => new RegExp(`^(?:${r})$`)) } : policy)
         : undefined
-      const input = composeInput(task, steps, agent, checks, feedback, shell && { ...vars, cwd: shell.cwd, allow: own ?? pack.shell!.allow })
+      // Flow: the agent reads only the agents it is connected to (and its own earlier rounds)
+      const from = agent.config.from
+      const seen = from?.length ? steps.filter((s) => s.agentId === agent.config.id || from.includes(s.agentId)) : steps
+      const input = composeInput(task, seen, agent, checks, feedback, shell && { deliverables: vars.deliverables, output: vars.output, cwd: shell.cwd, allow: own ?? pack.shell!.allow }, rules, agent.config.receivesChecks ? [] : lessonsFor(configDir, pack.id, agent.config.id))
       let output = await this.runWithRetry(agent, input)
       const files = artifacts.add(output)
       // Shell hand: run the agent's commands, show it the results, let it continue
@@ -147,6 +168,11 @@ export class PipelineEngine extends EventEmitter {
       return rec
     }
 
+    const revisor = (i: number) => {
+      const earlier = this.agents.slice(0, i)
+      const to = this.agents[i].config.sendBackTo
+      return (to && earlier.find((a) => a.config.id === to)) || earlier.reverse().find((a) => !a.config.receivesChecks)
+    }
     try {
       for (let i = 0; i < this.agents.length; i++) {
         const agent = this.agents[i]
@@ -155,19 +181,31 @@ export class PipelineEngine extends EventEmitter {
 
         let revision = 0
         while (rejected(rec.output) && revision < maxRevisions) {
-          // Send the nearest earlier producer back with the review, then review again
-          const producer = this.agents.slice(0, i).reverse().find((a) => !a.config.receivesChecks)
+          // Send the connected agent (or the nearest earlier producer) back with the review, then review again
+          const producer = revisor(i)
           if (!producer) break
           revision++
           this.emitLog(agent.config.id, `rejected — ${producer.config.name} revises (round ${revision})`)
+          try {
+            addLessons(configDir, { trade: pack.id, agent: producer.config.id, reviewer: agent.config.id, run: basename(outputDir), texts: extractLessons(rec.output) })
+          } catch { /* lessons help; they never fail a run */ }
           await runStep(producer, revision, rec.output)
           rec = await runStep(agent, revision)
         }
         verdict = rejected(rec.output) ? 'rejected' : 'approved'
+        // A final rejection teaches too
+        const producer = revisor(i)
+        if (verdict === 'rejected' && producer) {
+          try {
+            addLessons(configDir, { trade: pack.id, agent: producer.config.id, reviewer: agent.config.id, run: basename(outputDir), texts: extractLessons(rec.output) })
+          } catch { /* see above */ }
+        }
       }
     } catch (err) {
       // Write what was produced before telling listeners (the CLI exits on 'error')
-      writeSummary(outputDir, pack, task, steps, artifacts.check(pack), `failed: ${String(err)}`)
+      const why = this.stopped ? 'stopped' : `failed: ${String(err)}`
+      writeSummary(outputDir, pack, task, steps, artifacts.check(pack), why)
+      writeMeta(this.stopped ? 'stopped' : 'error', this.stopped ? undefined : String(err))
       this.stateManager.setPipelineStatus('error')
       this.emit('pipelineStatus', { status: 'error' })
       this.emit('error', { agentId: (err as { agentId?: string }).agentId ?? 'pipeline', error: String(err), outputDir })
@@ -176,6 +214,7 @@ export class PipelineEngine extends EventEmitter {
 
     const checks = artifacts.check(pack)
     writeSummary(outputDir, pack, task, steps, checks, verdict)
+    writeMeta('done', verdict)
     this.stateManager.setPipelineStatus('done')
     this.emit('pipelineStatus', { status: 'done' })
     this.emit('done', { outputs, outputDir, checks, verdict })
@@ -192,16 +231,18 @@ export class PipelineEngine extends EventEmitter {
     const timeoutMs = this.rulesEngine.timeoutSeconds(agent.config.id) * 1000
     const maxRetries = Math.max(1, this.rulesEngine.maxRetries(agent.config.id))
     for (let attempt = 1; ; attempt++) {
+      if (this.stopped) throw this.stopped
       let timer: NodeJS.Timeout | undefined
       try {
         return await Promise.race([
           agent.run(input),
           new Promise<never>((_, reject) => {
             timer = setTimeout(() => reject(new Error(`Timeout: ${agent.config.id}`)), timeoutMs)
+            this.stopRun = reject
           }),
         ])
       } catch (err) {
-        if (attempt >= maxRetries) {
+        if (this.stopped || attempt >= maxRetries) {
           agent.setStatus('error')
           throw Object.assign(err instanceof Error ? err : new Error(String(err)), { agentId: agent.config.id })
         }
@@ -263,9 +304,10 @@ export class PipelineEngine extends EventEmitter {
   }
 
   private async waitIfPaused(): Promise<void> {
-    while (this.paused) {
+    while (this.paused && !this.stopped) {
       await new Promise((r) => setTimeout(r, 500))
     }
+    if (this.stopped) throw this.stopped
   }
 
   private async waitForDependency(agent: BaseAgent): Promise<void> {
@@ -279,13 +321,30 @@ export class PipelineEngine extends EventEmitter {
   }
 
   pause(): void {
+    if (this.stateManager?.get().status !== 'running') return
     this.paused = true
+    this.stateManager.setPipelineStatus('paused')
     this.emit('paused')
   }
 
   resume(): void {
+    if (!this.paused) return
     this.paused = false
+    this.stateManager.setPipelineStatus('running')
     this.emit('resumed')
+  }
+
+  /** Is a run in progress (running or paused)? */
+  isBusy(): boolean {
+    const s = this.stateManager?.get().status
+    return s === 'running' || s === 'paused'
+  }
+
+  /** Stop the current trade run. Finished steps and delivered files are kept. */
+  stop(): void {
+    if (!this.isBusy()) return
+    this.stopped = new Error('Stopped by the user')
+    this.stopRun?.(this.stopped)
   }
 
   getState(): ReturnType<PipelineStateManager['get']> | null {

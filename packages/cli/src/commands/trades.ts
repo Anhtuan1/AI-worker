@@ -19,7 +19,7 @@ export function tradesCommand(): Command {
     .action(() => {
       console.log()
       for (const p of listTradePacks([projectTradesDir(configDir())])) {
-        console.log(` ${statusBadge(p)}  ${chalk.bold(p.id.padEnd(11))} ${p.name_vi} ${chalk.gray(`(${p.name})`)}`)
+        console.log(` ${statusBadge(p)}  ${chalk.bold(p.id.padEnd(11))} ${p.name}`)
         console.log(chalk.gray(`            ${p.pipeline.map((id) => p.agents.find((a) => a.id === id)!.emoji + ' ' + id).join(' → ')}`))
       }
       console.log(chalk.gray('\nDetails: ai-worker trades show <id> · Set up: ai-worker init'))
@@ -47,8 +47,8 @@ export function tradesCommand(): Command {
 }
 
 export function printTrade(p: TradePack): void {
-  console.log(`\n ${chalk.bold(p.name_vi)} ${chalk.gray(`— ${p.name} · ${p.id} · ${p.company}`)}  ${statusBadge(p)}`)
-  console.log(`\n ${p.description_vi}`)
+  console.log(`\n ${chalk.bold(p.name)} ${chalk.gray(`— ${p.id} · ${p.company}`)}  ${statusBadge(p)}`)
+  console.log(`\n ${p.description}`)
   console.log(chalk.gray(` ${p.description}`))
   console.log(`\n ${chalk.bold('Deliverable:')} ${p.deliverable}`)
   if (p.missingHands.length) console.log(` ${chalk.yellow('Not built yet:')} ${p.missingHands.join(', ')}`)

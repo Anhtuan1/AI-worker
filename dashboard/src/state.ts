@@ -1,9 +1,11 @@
 // dashboard/src/state.ts
 import type { PipelineState, AgentId, PendingQuestion, TeamNotification, IntegrationStatus, ApprovalRequest } from '../../packages/shared/src/types.js'
+import type { RunInfo } from './api.js'
 
 type Listener = () => void
 
 export class DashboardState {
+  runs: RunInfo[] = []
   pipeline: PipelineState | null = null
   selectedAgent: AgentId | null = null
   pendingQuestions: PendingQuestion[] = []

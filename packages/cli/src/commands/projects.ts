@@ -36,7 +36,7 @@ export function projectsCommand(): Command {
         console.error(chalk.red(`Path not found: ${absPath}`))
         process.exit(1)
       }
-      const name = opts.name ?? absPath.split('/').pop() ?? 'project'
+      const name = opts.name ?? absPath.split(/[\\/]/).pop() ?? 'project'
       const registry = new ProjectRegistry()
       registry.addProject({ name, path: absPath })
       console.log(chalk.green(`✓ Project "${name}" added: ${absPath}`))

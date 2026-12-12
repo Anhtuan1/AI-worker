@@ -1,5 +1,13 @@
 // packages/dashboard-server/src/index.ts
 export { createDashboardServer } from './server.js'
+export type { RunControl, ControlProject, TeamAgent, ProviderInfo } from './control.js'
+export { Autopilot } from './autopilot.js'
+export type { BacklogItem, AutopilotConfig } from './autopilot.js'
+export { SettingsStore } from './settings.js'
+export { AuditLog, describeChange } from './audit.js'
+export type { AuditEntry } from './audit.js'
+export { RunQueue, deployConfig } from './queue.js'
+export type { QueueItem, QueueStatus, DeployConfig } from './queue.js'
 export { Broadcaster } from './broadcaster.js'
 export { verifyHubSignature, parseGithubEvent, parseJiraEvent, parseFigmaEvent } from './webhooks.js'
 export type { DashboardServer, DashboardServerOptions } from './server.js'

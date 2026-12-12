@@ -20,20 +20,20 @@ export interface ProviderOption {
 }
 
 export const PROVIDERS: ProviderOption[] = [
-  { id: 'claude-cli', label: 'Claude CLI (đăng nhập Claude Code, không cần API key)', cost: 'theo gói Claude của bạn',
-    models: { reasoning: 'claude-cli/sonnet', fast: 'claude-cli/haiku' }, more: ['claude-cli/opus'], vision: true, needs: ['claude (Claude Code) trên PATH'] },
-  { id: 'deepseek', label: 'DeepSeek API', cost: 'rẻ nhất, không xem được ảnh',
+  { id: 'claude-cli', label: 'Claude CLI (Claude Code sign-in, no API key needed)', cost: 'included in your Claude plan',
+    models: { reasoning: 'claude-cli/sonnet', fast: 'claude-cli/haiku' }, more: ['claude-cli/opus'], vision: true, needs: ['claude (Claude Code) on PATH'] },
+  { id: 'deepseek', label: 'DeepSeek API', cost: 'cheapest, cannot see images',
     models: { reasoning: 'deepseek-chat', fast: 'deepseek-chat' }, more: ['deepseek-reasoner'], vision: false, needs: ['DEEPSEEK_API_KEY'] },
-  { id: 'ai-proxy', label: 'AI proxy (Claude qua proxy của bạn)', cost: 'theo proxy',
+  { id: 'ai-proxy', label: 'AI proxy (Claude through your proxy)', cost: 'theo proxy',
     models: { reasoning: 'claude-sonnet-4-6', fast: 'claude-haiku-4-5' }, more: ['claude-opus-4'], vision: true, needs: ['AI_PROXY_BASE_URL'] },
-  { id: 'anthropic', label: 'Anthropic API', cost: 'trả theo token',
+  { id: 'anthropic', label: 'Anthropic API', cost: 'pay per token',
     models: { reasoning: 'claude-sonnet-4-6', fast: 'claude-haiku-4-5' }, more: ['claude-opus-4'], vision: true, needs: ['ANTHROPIC_API_KEY'] },
-  { id: 'openai', label: 'OpenAI API', cost: 'trả theo token',
+  { id: 'openai', label: 'OpenAI API', cost: 'pay per token',
     models: { reasoning: 'gpt-4o', fast: 'gpt-4o-mini' }, more: [], vision: true, needs: ['OPENAI_API_KEY'] },
-  { id: 'google', label: 'Google Gemini API', cost: 'trả theo token',
+  { id: 'google', label: 'Google Gemini API', cost: 'pay per token',
     models: { reasoning: 'gemini-2.0-flash', fast: 'gemini-2.0-flash' }, more: [], vision: true, needs: ['GOOGLE_API_KEY'] },
-  { id: 'ollama', label: 'Ollama (chạy local)', cost: 'miễn phí, cần máy mạnh',
-    models: { reasoning: 'ollama/llama3', fast: 'ollama/llama3' }, more: [], vision: false, needs: ['Ollama đang chạy'] },
+  { id: 'ollama', label: 'Ollama (local)', cost: 'free, needs a strong machine',
+    models: { reasoning: 'ollama/llama3', fast: 'ollama/llama3' }, more: [], vision: false, needs: ['Ollama running'] },
 ]
 
 /** Default model per tier for each provider id. */

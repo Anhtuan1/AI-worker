@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+// Read-only view of a project for the PO agent. Run from the project root.
+//   tree [dir]            files (2 levels below dir, private files hidden)
+//   read <file> [line]    a text file, 200 lines from [line]
+//   grep <text> [dir]     lines containing the text (case-insensitive), max 80
+//   log                   last 30 git commits
+//   runs                  the last AI-Worker runs and their result
+//   run <id>              SUMMARY.md of one run
+// Private files are never shown: .env*, keys, .git, node_modules, backups, uploads, and every
+// pattern in .ai-worker/private.json (["data/users.json", "data/*.log", ...]).
+import { existsSync, readFileSync, readdirSync, statSync } from 'fs'
+import { join, relative, resolve, sep } from 'path'
+import { execFileSync } from 'child_process'
+
+const ROOT = process.cwd()
+const [cmd, a1, a2] = process.argv.slice(2)
+const BASE = ['.git', 'node_modules', '.env*', '*.pem', '*.key', '*.p12', 'id_rsa*', '*secret*', '*credential*', 'backup*', 'uploads', 'vendor', 'dist', 'build', '.ai-worker/output', '.ai-worker/*.json']
+let extra = []
+try { extra = JSON.parse(readFileSync(join(ROOT, '.ai-worker', 'private.json'), 'utf8')) } catch { /* none */ }
+const rx = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '.') + '$', 'i')
+const patterns = [...BASE, ...extra].map(rx)
+const rel = (p) => relative(ROOT, p).split(sep).join('/')
+const hidden = (r) => { const parts = r.split('/'); return parts.some((_, i) => patterns.some((x) => x.test(parts.slice(0, i + 1).join('/')) || x.test(parts[i]))) }
+const safe = (p) => {
+  const abs = resolve(ROOT, p || '.')
+  const r = rel(abs)
+  if (r.startsWith('..') || /^[a-z]:/i.test(r)) throw new Error('outside the project')
+  if (r && hidden(r)) throw new Error('private file')
+  return abs
+}
+const TEXT = /\.(php|js|mjs|cjs|ts|tsx|jsx|vue|svelte|py|rb|go|rs|java|kt|cs|css|scss|html?|md|txt|json|ya?ml|toml|xml|sql|sh|ini|conf|htaccess)$|^[^.]+$|^\.htaccess$/i
+
+function walk(dir, depth, out) {
+  let list = []
+  try { list = readdirSync(dir, { withFileTypes: true }) } catch { return }
+  for (const d of list.sort((x, y) => x.name.localeCompare(y.name))) {
+    const p = join(dir, d.name), r = rel(p)
+    if (hidden(r)) continue
+    if (d.isDirectory()) { out.push(r + '/'); if (depth > 0) walk(p, depth - 1, out) } else out.push(r)
+    if (out.length > 600) return
+  }
+}
+
+try {
+  if (cmd === 'tree') {
+    const out = []; walk(safe(a1), 2, out); console.log(out.join('\n') || '(empty)')
+  } else if (cmd === 'read') {
+    const f = safe(a1)
+    if (!statSync(f).isFile()) throw new Error('not a file')
+    const lines = readFileSync(f, 'utf8').split('\n')
+    const from = Math.max(1, parseInt(a2 || '1', 10) || 1)
+    console.log(lines.slice(from - 1, from + 199).map((l, i) => `${from + i}: ${l.slice(0, 400)}`).join('\n'))
+    if (lines.length > from + 199) console.log(`… ${lines.length} lines; read ${a1} ${from + 200} for more`)
+  } else if (cmd === 'grep') {
+    if (!a1) throw new Error('grep <text> [dir]')
+    const files = []; walk(safe(a2), 8, files)
+    const needle = a1.toLowerCase(); let n = 0
+    for (const r of files) {
+      if (r.endsWith('/') || !TEXT.test(r.split('/').pop())) continue
+      let s; try { if (statSync(join(ROOT, r)).size > 500_000) continue; s = readFileSync(join(ROOT, r), 'utf8') } catch { continue }
+      s.split('\n').forEach((l, i) => { if (n < 80 && l.toLowerCase().includes(needle)) { console.log(`${r}:${i + 1}: ${l.trim().slice(0, 240)}`); n++ } })
+      if (n >= 80) break
+    }
+    if (!n) console.log('(no match)')
+  } else if (cmd === 'log') {
+    try { console.log(execFileSync('git', ['log', '--oneline', '-n', '30'], { cwd: ROOT, encoding: 'utf8' })) } catch { console.log('(not a git repository)') }
+  } else if (cmd === 'runs' || cmd === 'run') {
+    const dir = join(ROOT, '.ai-worker', 'output')
+    const ids = existsSync(dir) ? readdirSync(dir).filter((x) => existsSync(join(dir, x, 'run.json'))).sort().reverse() : []
+    if (cmd === 'runs') {
+      for (const id of ids.slice(0, 20)) {
+        const m = JSON.parse(readFileSync(join(dir, id, 'run.json'), 'utf8'))
+        console.log(`${id}  ${m.status}${m.verdict ? '/' + m.verdict : ''}  ${String(m.task ?? '').split('\n')[0].slice(0, 140)}`)
+      }
+      if (!ids.length) console.log('(no runs yet)')
+    } else {
+      if (!a1 || !ids.includes(a1)) throw new Error('unknown run id')
+      const f = join(dir, a1, 'SUMMARY.md')
+      console.log(existsSync(f) ? readFileSync(f, 'utf8').slice(0, 12000) : '(no summary)')
+    }
+  } else {
+    console.log('commands: tree [dir] | read <file> [line] | grep <text> [dir] | log | runs | run <id>')
+  }
+} catch (e) {
+  console.log('error: ' + e.message)
+  process.exitCode = 1
+}

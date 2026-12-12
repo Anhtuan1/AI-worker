@@ -8,6 +8,7 @@ import { Broadcaster } from './broadcaster.js'
 import { answerQuestion, listPendingQuestions, NotificationStore, integrationStatus, ApprovalStore, approveAndRun, rejectApproval } from '@ai-worker/mcp-server'
 import type { PipelineEngine } from '@ai-worker/pipeline-engine'
 import type { Request, Response } from 'express'
+import { mountControl, isSafeRequest, isLoopback, isLocalOrigin, type RunControl } from './control.js'
 import { verifyHubSignature, parseGithubEvent, parseJiraEvent, parseFigmaEvent, type NotificationDraft } from './webhooks.js'
 
 export interface DashboardServer {
@@ -24,6 +25,12 @@ export interface DashboardServerOptions {
   approvals?: ApprovalStore
   /** Env used for webhook secrets and integration status (default process.env) */
   env?: NodeJS.ProcessEnv
+  /** Start/stop runs and browse results from the dashboard (given by `ai-worker serve`) */
+  control?: RunControl
+  /** Where the work queue is kept (default ~/.ai-worker/queue.json) */
+  queueFile?: string
+  /** Global settings file (default ~/.ai-worker/settings.json) */
+  settingsFile?: string
 }
 
 export function createDashboardServer(
@@ -160,6 +167,11 @@ export function createDashboardServer(
     res.json({ ok: true })
   })
 
+  const ctl = options.control
+    ? mountControl(app, engine, options.control, { broadcast: (m) => broadcaster.broadcast(m), attach: (e, key) => broadcaster.attach(e, key) },
+      { queueFile: options.queueFile, settingsFile: options.settingsFile, port })
+    : undefined
+
   // Serve built dashboard if staticDir provided (SPA fallback must come AFTER REST routes)
   if (staticDir) {
     app.use(express.static(staticDir))
@@ -169,7 +181,11 @@ export function createDashboardServer(
   }
 
   const httpServer = createServer(app)
-  const wss = new WebSocketServer({ server: httpServer })
+  const wss = new WebSocketServer({
+    server: httpServer,
+    // Another site's page must not be able to read logs or pause/stop runs
+    verifyClient: ({ req }: { req: import('http').IncomingMessage }) => isSafeRequest(req),
+  })
 
   wss.on('connection', (ws) => {
     broadcaster.addClient(ws)
@@ -178,6 +194,11 @@ export function createDashboardServer(
     const state = engine.getState()
     if (state) {
       broadcaster.broadcastTo(ws, { type: 'init', state })
+    }
+    // Every run in progress, tagged by its queue item
+    for (const [key, e] of ctl?.queue.active() ?? []) {
+      const s = e.getState()
+      if (s) broadcaster.broadcastTo(ws, { type: 'init', state: s, runKey: key })
     }
 
     // Send pending questions on connect
@@ -188,9 +209,11 @@ export function createDashboardServer(
 
     ws.on('message', (raw) => {
       try {
-        const msg = JSON.parse(raw.toString()) as { type: string; id?: string; answer?: string }
-        if (msg.type === 'pause') engine.pause()
-        if (msg.type === 'resume') engine.resume()
+        const msg = JSON.parse(raw.toString()) as { type: string; id?: string; answer?: string; runKey?: string }
+        const target = msg.runKey ? ctl?.queue.active().get(msg.runKey) : engine
+        if (msg.type === 'pause') target?.pause()
+        if (msg.type === 'resume') target?.resume()
+        if (msg.type === 'stop') target?.stop()
         if (msg.type === 'answer' && msg.id && msg.answer) {
           answerQuestion(msg.id, msg.answer)
           broadcaster.broadcast({ type: 'questionAnswered', id: msg.id })
@@ -207,19 +230,7 @@ export function createDashboardServer(
     port,
     url: `http://localhost:${port}`,
     httpServer,
-    close: () => { wss.close(); httpServer.close() },
+    close: () => { ctl?.queue.close(); ctl?.autopilot.close(); wss.close(); httpServer.close() },
   }
 }
 
-function isLoopback(addr?: string): boolean {
-  return !!addr && (addr === '::1' || addr.startsWith('127.') || addr === '::ffff:127.0.0.1')
-}
-
-function isLocalOrigin(origin: string): boolean {
-  try {
-    const h = new URL(origin).hostname
-    return h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
-  } catch {
-    return false
-  }
-}

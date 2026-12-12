@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>⚡ AI-Worker Dashboard</title>
   <link rel="stylesheet" href="/src/styles/dashboard.css" />
+  <link rel="stylesheet" href="/src/styles/workbench.css" />
 </head>
 <body>
   <div id="app">
@@ -14,9 +15,19 @@
       <main id="main-area">
         <div id="canvas-wrap">
           <div id="canvas-toolbar"></div>
-          <div id="canvas"></div>
+          <section class="tab-pane active" id="tab-home"></section>
+          <section class="tab-pane" id="tab-wizard"></section>
+          <section class="tab-pane" id="tab-team"></section>
+          <section class="tab-pane" id="tab-task"></section>
+          <section class="tab-pane" id="tab-watch"><div id="run-switch"></div><div id="canvas"></div><div id="terminal-panels"></div>
+            <details class="watch-logs"><summary>📜 Detailed log</summary><div id="tab-logs"></div></details></section>
+          <section class="tab-pane" id="tab-results"></section>
+          <section class="tab-pane" id="tab-backlog"></section>
+          <section class="tab-pane" id="tab-psettings"></section>
+          <section class="tab-pane" id="tab-agents"></section>
+          <section class="tab-pane" id="tab-skills"></section>
+          <section class="tab-pane" id="tab-settings"></section>
         </div>
-        <div id="terminal-panels"></div>
       </main>
       <aside id="sidebar-right"></aside>
     </div>

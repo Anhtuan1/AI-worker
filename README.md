@@ -89,13 +89,121 @@ node packages/cli/dist/index.js ask-po "Should we add rate limiting in v1?"
 
 ## Dashboard
 
-The web dashboard launches automatically when you run `ai-worker start`. It shows:
+Run your projects from the browser: add them, give work, let agents work in parallel, and turn on **always-on** so a PO agent keeps finding improvements.
 
-- **Canvas** — agent nodes connected by animated electric-current lines (drag to reposition)
-- **Terminal panels** — real-time logs from each agent, color-coded
-- **Left sidebar** — workers with live status, integrations, question badge, history
-- **Right sidebar** — click any agent to inspect model, MCP tools, stats, and output
-- **Question panel** — answer PM/PO questions inline without leaving the browser
+```bash
+node packages/cli/dist/index.js ui --open                 # http://localhost:4000
+```
+
+The dashboard is organised **per project**.
+
+- **🏠 Projects** (home): one card per project, showing:
+  - what the project is, according to the AI;
+  - its tech stack and team;
+  - what is running and the last result.
+
+  Click a card to open the project, or **＋ New project** to add one.
+- **＋ New project**, in 4 steps:
+  1. **Pick folder.** The AI reads the folder structure and key code files, then summarises what the project does: purpose, stack, features, structure and risks.
+     - Secrets (`.env`, keys, `wp-config`…) and customer data (`data/`, backups, uploads, `*.sql`, `*.csv`, `*.log`, users or orders json…) are listed but **never read**.
+     - That list goes to `.ai-worker/private.json`, and agents cannot read those files.
+  2. **Describe project.** Correct the AI's description and say what work you will give the team.
+  3. **Team.** The AI proposes 3–6 agents for this project and this work, built on the agent templates. For each agent you can:
+     - edit its name, role and instructions;
+     - choose its AI;
+     - make it a reviewer, reorder it or remove it.
+
+     You can also describe an extra agent, add one from a template, or ask for a new proposal. A flow diagram shows who reads whose results.
+  4. **First task.** Give a task to one agent or to the whole team, or create the project and give work later.
+
+  The team becomes the project's own workflow, `team`. Every agent can read the project through `peek.mjs` (read-only, private files hidden). The profile goes to `.ai-worker/profile.json`.
+- **Inside a project**, with a project switcher at the top:
+  - **👥 Team**: the project profile (AI summary, your description; rescan or edit) and one card per agent. Each card shows the agent's flow connections, its own **AI** (change it in place) and its skills, plus these actions:
+    - **▶ Give task**: that agent does the task, the reviewers after it check, and rejected work goes back to it.
+    - **💬 Chat**, **✎ Edit**, reorder and remove.
+
+    Also on this tab: **🤖 AI suggests more agents**, ✨ describe an agent, 📚 add from a template.
+  - **✍️ New task**: the task form for this project, with **Give to** (whole team, or one agent).
+  - **📺 Live**: the live run, with the detailed log below it.
+  - **📦 Results**: this project's runs only.
+  - **💡 Backlog**: PO proposals and your ideas.
+  - **⚙️ Project settings**: always-on and AI, auto-apply, rules, advanced workflows, remove project.
+- **Agents learn.** After a task given to one agent, that agent writes its own experience skill, `.ai-worker/skills/exp-<agent>.md`, which covers:
+  - what it learned about the project;
+  - what worked;
+  - what the reviewer rejected.
+
+  The skill is attached to the agent, so it is used in later runs and in chat. Each run folder keeps a `skill-update.md` (before and after). Phone numbers, emails and keys are masked. The card shows **🧠 experienced**.
+- **Global pages**, reachable from anywhere (with **← project** to go back):
+  - 📚 Agent library: the templates.
+  - 🧩 Skill: the skill library.
+  - ⚙ Settings: runs at once, the always-on master switch, autostart, notifications, AI providers, audit log.
+
+The URL keeps your place: `#/p/<project>/<tab>`.
+
+Inside a project, the tabs from earlier versions are still available:
+- *Results*: diff, **Apply**, **⬆ Deploy**, **↪ Follow up**.
+- *Workflow & Agent* (under ⚙️ Project settings): workflow library, starter tasks, allowed commands.
+
+### Always-on
+
+Per project, in **⚙️ Project settings**:
+
+- **When the backlog has fewer than 3 open items**, the built-in `po` team reads the project, its past runs and the backlog, then writes 3–6 proposals. Each proposal has the reason, impact, effort and risk. A critic agent removes weak proposals.
+  - The PO reads through `trades/po/tools/peek.mjs` (read-only).
+  - Private files are never shown: `.env*`, keys, backups, and every pattern listed in `<project>/.ai-worker/private.json`.
+- **Approved items are built one after another** by the project's team, best value first. Each backlog item follows its run to done or failed.
+- **Modes**:
+  - *Propose only* (default): you press Approve or Do it now.
+  - *Build*: low- and medium-risk proposals are approved and built automatically. High-risk proposals always wait for you.
+- **Deploy after building** is off by default. It can be set to "when I approve" or "automatically when the reviewer approves"; either way it needs the project's `.ai-worker/deploy.json`.
+- **Limits**: a maximum number of runs per day and a gap between runs. The master switch in the top bar stops always-on everywhere.
+
+Always-on works while the dashboard server runs. To keep it running, turn on **Settings → Start with Windows** (or run `ai-worker autostart on`). It puts a hidden launcher in your Startup folder; the server log goes to `~/.ai-worker/server.log`.
+
+When the AI hits its usage limit (for example the Claude subscription's 5-hour limit), the task is not failed: it goes back in line and AI work waits until the reset time given in the error, up to 3 times.
+
+### Agents and their flow
+- **Agent tab**: the template library. It has 16 ready-made agents in 7 groups: Product Owner, Requirements analyst, PHP developer, Frontend developer, Node.js backend developer, DevOps, QA tester, Security reviewer, Code reviewer, SEO strategist, Content writer, Content editor, Translator, Data analyst, UX designer, Sales copywriter.
+  - Each template has a role, what it takes in (⇢), what it hands over (⇢), the AI tier, reviewer or not, skills and instructions.
+  - You can copy a built-in template to edit it, or create, edit and delete your own templates (`~/.ai-worker/agent-templates/*.md`, same format as `agent-templates/`).
+  - **✨ Create from description**: describe the agent in plain words and the AI writes the template.
+  - **＋ Add to workflow** puts the template into any project's workflow.
+- The project's **👥 Team** tab (and *Workflow & Agent* under Project settings) shows the **flow diagram** of the workflow:
+  - run order;
+  - blue arcs: whose results an agent reads;
+  - red dashed arcs: where a reviewer sends rejected work back.
+  - Click an agent box in the diagram to edit that agent.
+- Add agents in three ways:
+  - **📚 Add from template**;
+  - **✨ Describe to create an agent**: the AI also connects it — where it runs, what it reads, who fixes its rejections;
+  - **＋ Blank agent**.
+  You review the result before it is saved.
+- Each agent's **🔗 Connections** set:
+  - "Runs after";
+  - "Reads results of": which earlier agents it reads; none means every earlier step;
+  - for reviewers, "When rejecting, send back to".
+  These are stored as `from` / `sendBackTo` in `trade.json`, and the engine follows them.
+- Adding an agent never changes who fixes an existing reviewer's rejections: that reviewer is pinned to its previous agent.
+- **💾 Save as template** saves any agent of a workflow into the library.
+
+### Lessons, audit log, queue order
+- **Lessons**: every time a reviewer rejects work, the points it raised are kept in `.ai-worker/lessons.json` and shown to the agent that made the mistake in later runs. In **Project settings → Rules → 🎓 Lessons** turn one into a rule or delete it.
+- **Audit log**: every change made through the dashboard, every always-on run and every deploy is listed in **Settings → Audit log** (`~/.ai-worker/audit.jsonl`).
+- **Queue order**: waiting tasks have ⤒ ↑ ↓ buttons; a deploy step moves with its task.
+- **Ask the PO**: **Backlog → 💬 Ask the PO**. The PO sees your goal and the backlog and can read the code; "＋ Make it an idea" puts the answer in the backlog.
+- **Deploy safety**: deploying an older run never copies its files over project files changed after it; the newer project version is deployed and marked in the report.
+
+Files kept in `<project>/.ai-worker/`:
+- `backlog.json`, `autopilot.json` and `autopilot-state.json`: the backlog and the always-on settings.
+- `deploy.json`: how to deploy.
+- `private.json`: files the agents must never see.
+
+Global files kept in `~/.ai-worker/`:
+- `queue.json`: the work queue.
+- `settings.json`: the global settings.
+
+Everything works only from this machine: requests from other hosts or other sites' pages are refused. `ai-worker start` also opens the dashboard, for watching only.
 
 ### Build the dashboard (optional — CLI works without it)
 
@@ -217,7 +325,8 @@ ai-worker projects     Manage project folders
 ai-worker history      Show pipeline run history
 ai-worker mcp-server   Start MCP server (stdio mode)
 ai-worker notifications Show team notifications (--all, --read, --status)
-ai-worker serve        Dashboard + webhook receiver without a pipeline
+ai-worker ui (serve)   Dashboard: start runs, watch, see results; also the webhook receiver
+ai-worker autostart    Start the dashboard when you log in to Windows (on | off | status)
 ai-worker check-ai     Send a test prompt (checks API key / AI proxy)
 ai-worker approvals    Approve or reject held pushes, PRs, tickets, messages
 ```

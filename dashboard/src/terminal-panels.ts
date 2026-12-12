@@ -6,6 +6,7 @@ import type { AgentId } from '../../packages/shared/src/types.js'
 export class TerminalPanels {
   private el: HTMLElement
   private lastAgentIds: AgentId[] = []
+  private runId = ''
 
   constructor(el: HTMLElement, state: DashboardState) {
     this.el = el
@@ -18,7 +19,7 @@ export class TerminalPanels {
     const agentIds = Object.keys(state.pipeline.agents) as AgentId[]
 
     // If agent list changed, full re-render
-    if (JSON.stringify(agentIds) !== JSON.stringify(this.lastAgentIds)) {
+    if (state.pipeline.id !== this.runId || JSON.stringify(agentIds) !== JSON.stringify(this.lastAgentIds)) {
       this.renderAll(state)
       return
     }
@@ -28,7 +29,7 @@ export class TerminalPanels {
       const body = this.el.querySelector(`#term-body-${id}`)
       if (!body) continue
       const logs = state.pipeline.agents[id].logs
-      const existing = body.children.length
+      const existing = body.querySelectorAll('.term-line').length
       for (let i = existing; i < logs.length; i++) {
         const line = logs[i]
         const div = document.createElement('div')
@@ -55,6 +56,7 @@ export class TerminalPanels {
     if (!state.pipeline) { this.el.innerHTML = ''; return }
     const agentIds = Object.keys(state.pipeline.agents) as AgentId[]
     this.lastAgentIds = agentIds
+    this.runId = state.pipeline.id
 
     this.el.innerHTML = agentIds.map((id) => {
       const a = state.pipeline!.agents[id]
@@ -69,7 +71,7 @@ export class TerminalPanels {
           <div class="term-header" id="term-header-${id}">
             <div class="worker-dot dot-${dotClass(a.status)}"></div>
             <span class="term-title" style="color:${color}">${emoji} ${escapeHtml(nameOf(id, a).toUpperCase())}</span>
-            <span class="term-model">${getModelShort(id)}</span>
+            <span class="term-model">${escapeHtml(a.model ?? '')}</span>
           </div>
           <div class="term-body" id="term-body-${id}">
             ${logsHtml}
@@ -100,14 +102,6 @@ function dotClass(status: string): string {
   if (status === 'done')    return 'gray'
   if (status === 'error')   return 'orange'
   return 'gray'
-}
-
-function getModelShort(id: AgentId): string {
-  const models: Record<AgentId, string> = {
-    pm: 'claude-s4', po: 'claude-s4', planner: 'claude-s4',
-    coder: 'gpt-4o', reviewer: 'gemini-2', reporter: 'claude-s4',
-  }
-  return models[id] ?? ''
 }
 
 function escapeHtml(s: string): string {

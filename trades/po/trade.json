@@ -1,0 +1,30 @@
+{
+  "specVersion": "1.0",
+  "id": "po",
+  "company": "company.product",
+  "name": "Product owner (always-on)",
+  "name_vi": "PO đề xuất cải tiến",
+  "description": "Reads the project, past runs and the backlog, then proposes the next most valuable improvements. Changes nothing.",
+  "description_vi": "Đọc dự án, các lần chạy trước và backlog rồi đề xuất cải tiến giá trị nhất tiếp theo. Không sửa gì.",
+  "status": "ready",
+  "deliverable": "proposals.json: 3–6 ranked proposals the team can build",
+  "missingHands": [],
+  "agents": [
+    { "id": "po", "name": "PO", "emoji": "🎯", "role": "Studies the product and proposes the next improvements with why, impact, effort and risk.", "tier": "reasoning", "tools": [], "hands": ["shell", "text"], "color": "#c084fc" },
+    { "id": "po-critic", "name": "Critic", "emoji": "⚖️", "role": "Removes weak, vague or duplicate proposals and fixes the scores.", "tier": "fast", "tools": [], "hands": ["shell", "text"], "color": "#f472b6", "receivesChecks": true }
+  ],
+  "pipeline": ["po", "po-critic"],
+  "checks": [{ "id": "files-present" }, { "id": "json-valid", "files": "*.json" }],
+  "humanGates": ["Building a proposal (unless always-on is set to build by itself)"],
+  "businessRules": [
+    { "id": "evidence", "description": "Every proposal cites what in the code or the runs shows the need" },
+    { "id": "buildable", "description": "Every proposal is a task the team can finish in one run" }
+  ],
+  "starterTasks": ["Propose the 5 most valuable next improvements for this project"],
+  "shell": {
+    "cwd": ".",
+    "allow": ["node \\{pack\\}/tools/peek\\.mjs (tree|read|grep|log|runs|run)( [^ ]+){0,2}"],
+    "timeoutSec": 60,
+    "maxTurns": 6
+  }
+}
