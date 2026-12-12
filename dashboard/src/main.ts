@@ -21,8 +21,8 @@ import { colorOf } from './agent-style.js'
 import type { AgentId, PendingQuestion, PipelineState, TeamNotification, IntegrationStatus, ApprovalRequest } from '../../packages/shared/src/types.js'
 
 // ---- Determine WS URL ----
-const wsPort = new URLSearchParams(window.location.search).get('port') ?? window.location.port ?? '4000'
-const wsUrl = `ws://${window.location.hostname}:${wsPort}`
+const wsPort = new URLSearchParams(window.location.search).get('port')
+const wsUrl = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${wsPort ? `${window.location.hostname}:${wsPort}` : window.location.host}`
 
 const ws = new WsClient(wsUrl)
 const state = new DashboardState()
@@ -106,11 +106,11 @@ let currentTab: Tab = 'home'
 
 function renderNav(): void {
   const p = route.project
-  const glob = GLOBAL_TABS.map(([id, label]) => `<button class="canvas-tab ${p ? 'icon' : ''} ${route.tab === id ? 'active' : ''}" data-tab="${id}" title="${label}">${p ? label.split(' ')[0] : label}</button>`).join('')
+  const glob = GLOBAL_TABS.map(([id, label]) => { const [ic, ...rest] = label.split(' '); return `<button class="canvas-tab ${p ? 'icon' : 'g'} ${route.tab === id ? 'active' : ''}" data-tab="${id}" title="${label}"><span class="tab-ic">${ic}</span>${p ? '' : `<span class="g-lb">${rest.join(' ')}</span>`}</button>` }).join('')
   toolbar.innerHTML = p
     ? `<button class="nav-back" data-home title="All projects">← Projects</button>
        <select id="nav-project" title="Switch project">${projectList.map((x) => `<option ${x.name === p ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="">＋ New project…</option></select>
-       <span class="nav-tabs">${PROJECT_TABS.map(([id, label]) => `<button class="canvas-tab ${route.tab === id ? 'active' : ''}" data-tab="${id}">${label}<span class="tab-count" id="count-${id}"></span></button>`).join('')}</span>
+       <span class="nav-tabs">${PROJECT_TABS.map(([id, label]) => { const [ic, ...rest] = label.split(' '); return `<button class="canvas-tab ${route.tab === id ? 'active' : ''}" data-tab="${id}"><span class="tab-ic">${ic}</span><span class="tab-lb">${rest.join(' ')}</span><span class="tab-count" id="count-${id}"></span></button>` }).join('')}</span>
        <span class="nav-global">${glob}</span>`
     : `<button class="canvas-tab ${route.tab === 'home' || route.tab === 'wizard' ? 'active' : ''}" data-home>🏠 Projects</button>${lastProject && projectList.some((x) => x.name === lastProject) && route.tab !== 'home' && route.tab !== 'wizard' ? `<button class="canvas-tab" data-back-project>← ${esc(lastProject)}</button>` : ''}<span class="nav-global">${glob}</span>`
   renderSwitcher(); renderExtra()

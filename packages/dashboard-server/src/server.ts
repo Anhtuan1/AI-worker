@@ -8,7 +8,10 @@ import { Broadcaster } from './broadcaster.js'
 import { answerQuestion, listPendingQuestions, NotificationStore, integrationStatus, ApprovalStore, approveAndRun, rejectApproval } from '@ai-worker/mcp-server'
 import type { PipelineEngine } from '@ai-worker/pipeline-engine'
 import type { Request, Response } from 'express'
-import { mountControl, isSafeRequest, isLoopback, isLocalOrigin, type RunControl } from './control.js'
+import { mountControl, isSafeRequest, isLocalRequest, isLocalOrigin, setRemoteCheck, type RunControl } from './control.js'
+import { RemoteAccess, viaTailnet, tailscaleInfo, COOKIE, LOGIN_PAGE } from './remote.js'
+import { join, dirname } from 'path'
+import { DB_PATH } from '@ai-worker/shared'
 import { verifyHubSignature, parseGithubEvent, parseJiraEvent, parseFigmaEvent, type NotificationDraft } from './webhooks.js'
 
 export interface DashboardServer {
@@ -31,6 +34,8 @@ export interface DashboardServerOptions {
   queueFile?: string
   /** Global settings file (default ~/.ai-worker/settings.json) */
   settingsFile?: string
+  /** Remote access (Tailscale) settings and signed-in devices (default ~/.ai-worker/remote.json) */
+  remoteFile?: string
 }
 
 export function createDashboardServer(
@@ -43,6 +48,22 @@ export function createDashboardServer(
   const notifications = options.notifications ?? new NotificationStore()
   const approvals = options.approvals ?? new ApprovalStore()
   const app = express()
+  const remote = new RemoteAccess(options.remoteFile ?? join(dirname(options.queueFile ?? join(DB_PATH, 'queue.json')), 'remote.json'))
+  setRemoteCheck((req) => remote.authorized(req))
+
+  // Who may use this server at all: this computer; webhooks (they check their own signatures);
+  // and, when remote access is on, the owner's devices on their tailnet once signed in. Everyone else: 403.
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/webhooks/') || isLocalRequest(req)) { next(); return }
+    if (remote.enabled && viaTailnet(req)) {
+      // The login call and the app's icon/manifest (so "Add to Home Screen" works) need no sign-in
+      if (req.path === '/remote/login' || req.path === '/manifest.webmanifest' || req.path === '/icon.svg' || remote.authorized(req)) { next(); return }
+      if (req.method === 'GET' && !req.path.startsWith('/api/')) { res.type('html').send(LOGIN_PAGE); return }
+      res.status(401).json({ error: 'Sign in on this device first' }); return
+    }
+    res.status(403).type('text').send('AI-Worker only accepts requests from this computer (turn on Remote access in Settings to use a phone)')
+  })
+
   // Browsers may call the API only from the dashboard itself (or the Vite dev server) on this machine
   app.use(cors({ origin: (origin, cb) => cb(null, !origin || isLocalOrigin(origin)) }))
   const broadcaster = new Broadcaster(engine)
@@ -97,6 +118,50 @@ export function createDashboardServer(
 
   app.use(express.json())
 
+  // ---- Remote access (Tailscale) ----
+  app.post('/remote/login', (req, res) => {
+    if (!remote.enabled || !viaTailnet(req)) { res.status(403).json({ error: 'Remote access is off' }); return }
+    try {
+      const b = (req.body ?? {}) as { code?: string; name?: string }
+      const token = remote.login(String(b.code ?? ''), String(b.name ?? 'Phone'), req.socket.remoteAddress)
+      const secure = req.header('x-forwarded-proto') === 'https'
+      res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure ? '; Secure' : ''}`)
+      res.json({ ok: true })
+    } catch (e) { res.status(401).json({ error: (e as Error).message }) }
+  })
+  app.post('/remote/logout', (req, res) => {
+    remote.logout(req)
+    res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`)
+    res.json({ ok: true })
+  })
+  app.get('/api/whoami', (req, res) => {
+    const s = isLocalRequest(req) ? undefined : remote.session(req)
+    res.json({ remote: !isLocalRequest(req), device: s?.name })
+  })
+  // Managing remote access: only on the computer itself
+  const localOnly = (req: Request, res: Response): boolean => {
+    if (isLocalRequest(req)) return true
+    res.status(403).json({ error: 'Remote access is managed on the computer itself' }); return false
+  }
+  app.get('/api/remote', async (req, res) => {
+    if (!localOnly(req, res)) return
+    res.json({ enabled: remote.enabled, port, tailscale: await tailscaleInfo(), code: remote.codeStatus(), sessions: remote.sessions() })
+  })
+  app.post('/api/remote', (req, res) => {
+    if (!localOnly(req, res)) return
+    remote.setEnabled((req.body ?? {}).enabled === true)
+    res.json({ enabled: remote.enabled })
+  })
+  app.post('/api/remote/code', (req, res) => {
+    if (!localOnly(req, res)) return
+    try { res.json(remote.newCode()) } catch (e) { res.status(400).json({ error: (e as Error).message }) }
+  })
+  app.post('/api/remote/sessions/:id/remove', (req, res) => {
+    if (!localOnly(req, res)) return
+    remote.remove(req.params.id)
+    res.json({ sessions: remote.sessions() })
+  })
+
   // REST: integrations + notifications
   app.get('/api/integrations', (_, res) => {
     res.json(integrationStatus(env))
@@ -115,9 +180,8 @@ export function createDashboardServer(
 
   // Deciding an approval runs a real push/PR/message: only from this machine, and never from another site's page
   app.use('/api/approvals/:id', (req, res, next) => {
-    const origin = req.header('origin')
-    if (!isLoopback(req.socket.remoteAddress) || (origin && !isLocalOrigin(origin))) {
-      res.status(403).json({ error: 'approvals can only be decided from this machine' })
+    if (!isSafeRequest(req)) {
+      res.status(403).json({ error: 'approvals can only be decided by the owner (this machine or a signed-in device)' })
       return
     }
     next()

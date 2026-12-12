@@ -21,7 +21,7 @@ export class Results {
   setProject(name: string | null): void {
     if (this.only === name) return
     this.only = name
-    if (this.run && name && this.run.project !== name) { this.run = null; this.el.querySelector('#rs-detail')!.innerHTML = '<div class="wb-empty">Pick a run on the left.</div>' }
+    if (this.run && name && this.run.project !== name) { this.run = null; this.el.classList.remove('has-run'); this.el.querySelector('#rs-detail')!.innerHTML = '<div class="wb-empty">Pick a run on the left.</div>' }
     this.renderList()
   }
 
@@ -76,7 +76,9 @@ export class Results {
     const mins = r.finishedAt ? ` · ${Math.max(1, Math.round((r.finishedAt - r.startedAt) / 60000))} min` : ''
     const nav = (key: string, label: string, tag = '') =>
       `<button class="rs-nav ${key === this.view ? 'active' : ''}" data-view="${esc(key)}"><span>${label}</span>${tag}</button>`
+    this.el.classList.add('has-run')
     this.el.querySelector('#rs-detail')!.innerHTML = `
+      <button class="rs-back" data-rs-back>← All runs</button>
       <div class="rs-head">
         <span class="wb-badge ${b.cls}">${b.text}</span>
         <span class="rs-meta">${esc(r.project)} · ${esc(r.trade)}${mins}</span>
@@ -144,6 +146,8 @@ export class Results {
   }
 
   private click(t: HTMLElement): void {
+    // Phones show the list or one run; this goes back to the list
+    if (t.closest('[data-rs-back]')) { this.el.classList.remove('has-run'); return }
     const run = t.closest<HTMLElement>('[data-run]')
     if (run) { void this.open(run.dataset.project!, run.dataset.run!); return }
     const nav = t.closest<HTMLElement>('[data-view]')

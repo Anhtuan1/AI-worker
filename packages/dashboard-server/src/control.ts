@@ -89,10 +89,19 @@ export interface ControlIO {
 const MAX_VIEW = 400_000
 
 /** Same machine, and not a page of another site (also blocks DNS rebinding through the Host header). */
-export function isSafeRequest(req: IncomingMessage): boolean {
+export function isLocalRequest(req: IncomingMessage): boolean {
   const origin = req.headers.origin
   const host = req.headers.host ?? ''
   return isLoopback(req.socket.remoteAddress) && isLocalOrigin(`http://${host}`) && (!origin || isLocalOrigin(origin))
+}
+
+let remoteCheck: (req: IncomingMessage) => boolean = () => false
+/** Let signed-in remote devices (see remote.ts) do what the owner can do on this machine. */
+export function setRemoteCheck(fn: (req: IncomingMessage) => boolean): void { remoteCheck = fn }
+
+/** This machine, or the owner's signed-in phone. */
+export function isSafeRequest(req: IncomingMessage): boolean {
+  return isLocalRequest(req) || remoteCheck(req)
 }
 
 export function mountControl(
@@ -170,7 +179,11 @@ export function mountControl(
     return s
   }))
   app.get('/api/settings/autostart', (_, res) => guard(res, () => control.autostart?.() ?? { supported: false, enabled: false, port: files.port ?? 4000 }))
-  app.post('/api/settings/autostart', (req, res) => guard(res, () => need('setAutostart')(body(req).enabled === true, files.port ?? 4000)))
+  app.post('/api/settings/autostart', (req, res) => {
+    // Starting programs on this computer is decided on this computer
+    if (!isLocalRequest(req)) { res.status(403).json({ error: 'Only from the computer itself' }); return }
+    guard(res, () => need('setAutostart')(body(req).enabled === true, files.port ?? 4000))
+  })
   app.get('/api/audit', (req, res) => guard(res, () => audit.list({ limit: Number(req.query.limit) || 200, project: req.query.project ? String(req.query.project) : undefined })))
   app.post('/api/settings/check-ai', (req, res) => guardAsync(res, async () => need('checkAi')(String(body(req).model ?? ''))))
 

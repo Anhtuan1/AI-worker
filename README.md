@@ -187,6 +187,26 @@ When the AI hits its usage limit (for example the Claude subscription's 5-hour l
 - Adding an agent never changes who fixes an existing reviewer's rejections: that reviewer is pinned to its previous agent.
 - **💾 Save as template** saves any agent of a workflow into the library.
 
+### Phone and remote access (Tailscale)
+
+The dashboard works on phones. Inside a project, the tabs become a bottom bar. Results show the list first, then one run with "← All runs". It can be added to the home screen as an app.
+
+To use it away from the computer:
+1. Install [Tailscale](https://tailscale.com/download) on the computer and on the phone, and sign in with the same account on both.
+2. On the computer, go to **⚙ Settings → 📱 Remote access** and turn it on. The panel shows the phone address, `http://100.x.y.z:4000`.
+3. Press **🔑 Get a login code**. On the phone, open that address and type the 6-digit code. The code works once, expires after 10 minutes, and is burned after 5 wrong tries.
+
+How access is protected:
+- Remote access is **off by default**. While it is off, only this computer can use AI-Worker. Webhooks are the only exception, and they check their own signatures.
+- When it is on, a request from another machine is accepted only if:
+  - it comes from a Tailscale address (100.64.0.0/10, fd7a:115c:a1e0::/48), or through `tailscale serve` on a `*.ts.net` name;
+  - and it carries a signed-in device's cookie. The cookie is HttpOnly and SameSite=Strict, and only its hash is stored in `~/.ai-worker/remote.json`.
+- Requests from other sites' pages are refused.
+- Signed-in devices are listed in Settings, and **Sign out** locks a device out at once.
+- Only the computer itself can change remote access, the device list or start-with-Windows.
+- For phone notifications and a real app icon, phones need https. Run `tailscale serve --bg 4000` once on the computer, then open `https://<computer>.<tailnet>.ts.net` on the phone.
+- Windows may ask whether Node.js may accept connections. Allow it for **private networks**, otherwise the phone cannot reach the computer.
+
 ### Lessons, audit log, queue order
 - **Lessons**: every time a reviewer rejects work, the points it raised are kept in `.ai-worker/lessons.json` and shown to the agent that made the mistake in later runs. In **Project settings → Rules → 🎓 Lessons** turn one into a rule or delete it.
 - **Audit log**: every change made through the dashboard, every always-on run and every deploy is listed in **Settings → Audit log** (`~/.ai-worker/audit.jsonl`).

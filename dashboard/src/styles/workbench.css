@@ -389,3 +389,82 @@ pre.diff span { display: block; }
 .tm-edit { border-color: #5cc8ff66; }
 .mono { font: 12px/1.5 Consolas, monospace !important; }
 @media (max-width: 760px) { .wz-steps { grid-template-columns: 1fr 1fr; } .nav-global { margin-left: 0; } .home, .wz, .team-view { padding: 14px; } }
+
+/* ===== Remote access panel ===== */
+.rm-steps ol { padding-left: 20px; line-height: 1.8; font-size: 13px; }
+.rm-addr { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.rm-url { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+.rm-url code { font-size: 14px; color: #9ed8ff; word-break: break-all; }
+.rm-code { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.rm-digits { font: 700 40px/1 ui-monospace, Consolas, monospace; letter-spacing: 12px; color: #fff; padding: 12px 18px; border-radius: 10px; background: #14204a; }
+.rm-devices { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+
+/* ===== Mobile ===== */
+@media (max-width: 760px) {
+  :root { --topbar-h: 48px; }
+  html, body { overflow-x: hidden; }
+  body { padding-bottom: env(safe-area-inset-bottom); }
+  #topbar { padding: 0 10px; padding-top: env(safe-area-inset-top); }
+  .topbar-pipeline, .tb-auto-label { display: none; }
+  /* inputs at 16px so iOS does not zoom in */
+  input, select, textarea, .pj-card input:not([type=checkbox]), .pj-card select, .pj-card textarea, .wb-form input:not([type=checkbox]) { font-size: 16px !important; }
+  .wb-btn { padding: 10px 14px; }
+  .wb-btn.sm { font-size: 13px; padding: 8px 12px; }
+  .wb-btn.icon { padding: 8px 11px; }
+  /* Top row: back, project switcher, global pages. Project tabs become a bottom bar like an app. */
+  #canvas-toolbar { gap: 6px; padding: 6px 10px; min-height: 50px; flex-wrap: nowrap; }
+  #nav-project { flex: 1; min-width: 0; max-width: none; font-size: 15px !important; }
+  .nav-back { padding: 8px 4px; white-space: nowrap; }
+  .nav-global { margin-left: auto; flex-shrink: 0; }
+  .canvas-tab.icon { padding: 8px 8px; font-size: 18px; }
+  #canvas-toolbar > .canvas-tab:not(.icon) { white-space: nowrap; }
+  .nav-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: repeat(6, 1fr); gap: 0;
+    background: #0d1024f2; backdrop-filter: blur(8px); border-top: 1px solid #2c3566; padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); }
+  .nav-tabs .canvas-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; border-radius: 8px; font-size: 10.5px; position: relative; min-width: 0; }
+  .nav-tabs .tab-ic { font-size: 20px; line-height: 1; }
+  .nav-tabs .tab-lb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .nav-tabs .tab-count { position: absolute; top: 2px; right: 14%; font-size: 10px; background: #ff9500; color: #000; border-radius: 99px; padding: 0 5px; }
+  .nav-tabs .tab-count:empty { display: none; }
+  #app[data-tab=team] .tab-pane.active, #app[data-tab=task] .tab-pane.active, #app[data-tab=watch] .tab-pane.active, #app[data-tab=results] .tab-pane.active,
+  #app[data-tab=backlog] .tab-pane.active, #app[data-tab=psettings] .tab-pane.active { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  /* Watch on a phone: the run first, the team list below it, no right sidebar */
+  #app[data-tab=watch] #sidebar-right { display: none; }
+  #app[data-tab=watch] #sidebar-left { padding-bottom: 80px; }
+  #tab-watch #terminal-panels { height: auto; max-height: 50vh; }
+  /* Pages */
+  .home, .wz, .team-view { padding: 14px 12px; }
+  .home-head h1 { font-size: 20px; }
+  .home-grid, .tm-grid, .tp-grid { grid-template-columns: 1fr; }
+  .home-card { min-height: 0; }
+  .wz-steps li { font-size: 12px; padding: 8px; }
+  .pj-detail { padding: 12px; }
+  .pj-head { flex-direction: column; }
+  .pj-subnav { overflow-x: auto; flex-wrap: nowrap; }
+  .pj-card { padding: 12px; }
+  .wb-form { padding: 12px !important; }
+  .tm-acts .wb-btn.sm { flex: 1; text-align: center; }
+  .tm-more { margin-left: 0; width: 100%; justify-content: flex-end; }
+  .fd-wrap, .tm-wrap svg { overflow-x: auto; }
+  .rs-detail { padding: 10px; }
+  .rm-digits { font-size: 34px; letter-spacing: 8px; }
+  .ch-box, .po-chat { max-width: 100%; }
+}
+.canvas-tab .tab-ic + .tab-lb, .canvas-tab .tab-ic + .g-lb { margin-left: 6px; }
+@media (max-width: 760px) {
+  .canvas-tab.g .g-lb { display: none; }
+  .canvas-tab.g { padding: 8px; font-size: 18px; }
+  .nav-tabs .tab-ic + .tab-lb { margin-left: 0; }
+}
+.rs-back { display: none; }
+@media (max-width: 760px) {
+  /* Results: the list, or one run with a way back */
+  #tab-results:not(.has-run) .rs-detail { display: none; }
+  #tab-results.has-run .rs-list { display: none; }
+  #tab-results .rs-list { max-height: none; }
+  .rs-back { display: block; font: inherit; font-size: 15px; color: #9ed8ff; background: none; border: 0; padding: 10px 0; cursor: pointer; }
+  /* The flow diagram scrolls sideways instead of being cut */
+  .fd-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .fd-wrap svg { max-width: none; }
+  .fd-legend { flex-wrap: wrap; }
+  code { word-break: break-all; }
+}

@@ -1,11 +1,15 @@
 // "Settings" tab: parallel limit, master always-on switch, AI providers with a test button, notifications.
 import { api, esc, type Settings, type AuditEntry, type Autostart } from './api.js'
+import { RemotePanel } from './remote-panel.js'
 
 export class SettingsTab {
   private s: Settings | null = null
   private auto: Autostart | null = null
   private log: AuditEntry[] = []
   private logProject = ''
+  private remoteBox = document.createElement('div')
+  private remote = new RemotePanel(Object.assign(this.remoteBox, { id: 'st-remote' }))
+  private isRemote = false
 
   constructor(private el: HTMLElement, private onChanged: (s: Settings) => void) {
     el.addEventListener('click', (e) => void this.click(e.target as HTMLElement))
@@ -14,12 +18,16 @@ export class SettingsTab {
 
   async load(): Promise<void> {
     try {
-      ;[this.s, this.auto, this.log] = await Promise.all([
+      let me: { remote: boolean }
+      ;[this.s, this.auto, this.log, me] = await Promise.all([
         api<Settings>('/api/settings'),
         api<Autostart>('/api/settings/autostart').catch(() => null),
         this.fetchLog(),
+        api<{ remote: boolean }>('/api/whoami').catch(() => ({ remote: false })),
       ])
+      this.isRemote = me.remote
       this.render()
+      void this.remote.load()
     } catch (e) { this.el.innerHTML = `<div class="wb-empty">${esc((e as Error).message)}</div>` }
   }
 
@@ -28,6 +36,7 @@ export class SettingsTab {
     const notif = 'Notification' in window ? Notification.permission : 'unsupported'
     this.el.innerHTML = `<div class="wb-form">
       <h2>Settings</h2>
+      <div id="st-remote"></div>
       <section class="pj-card">
         <h3>Parallel work</h3>
         <p class="wb-note">Each project runs one task at a time (so agents don't overwrite each other). Several projects can run at once, up to:</p>
@@ -37,7 +46,7 @@ export class SettingsTab {
         <div class="ap-top"><label class="switch"><input type="checkbox" id="st-auto" ${s.autopilot ? 'checked' : ''}><span></span></label>
         <div><h3>Master switch "Always-on"</h3><div class="wb-note">Turning this off stops the PO proposing and building in every project (a running task still finishes). Switch each project on or off in its Project settings.</div></div></div>
       </section>
-      ${this.auto?.supported ? `<section class="pj-card">
+      ${this.auto?.supported && !this.isRemote ? `<section class="pj-card">
         <div class="ap-top"><label class="switch"><input type="checkbox" id="st-boot" ${this.auto.enabled ? 'checked' : ''}><span></span></label>
         <div><h3>Start with Windows</h3><div class="wb-note">"Always-on" only runs while the dashboard runs. Turn on to start the dashboard in the background (port ${this.auto.port}) every time you sign in to Windows, with no window to open.${this.auto.enabled && this.auto.log ? `<br>Server log: <code>${esc(this.auto.log)}</code>` : ''}</div></div></div>
       </section>` : ''}
@@ -69,6 +78,7 @@ export class SettingsTab {
           </div>`).join('') || '<div class="wb-note">No changes yet.</div>'}</div>
       </section>
     </div>`
+    this.el.querySelector('#st-remote')?.replaceWith(this.remoteBox)
   }
 
   private async click(t: HTMLElement): Promise<void> {

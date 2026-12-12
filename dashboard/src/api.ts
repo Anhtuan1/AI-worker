@@ -1,10 +1,13 @@
-const port = new URLSearchParams(window.location.search).get('port') ?? window.location.port ?? '4000'
-export const apiBase = `${window.location.protocol}//${window.location.hostname}:${port}`
+// Same origin as the page (also https through `tailscale serve`); ?port= points the Vite dev server at the API
+const port = new URLSearchParams(window.location.search).get('port')
+export const apiBase = port ? `${window.location.protocol}//${window.location.hostname}:${port}` : window.location.origin
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(`${apiBase}${path}`, body === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
+  // A phone whose sign-in was removed: reloading shows the login page
+  if (r.status === 401 && !location.hostname.match(/^(localhost|127\.0\.0\.1|\[::1\])$/)) { location.reload(); throw new Error('Signed out') }
   const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }))
   if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`)
   return j as T
