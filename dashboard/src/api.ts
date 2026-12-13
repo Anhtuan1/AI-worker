@@ -17,6 +17,9 @@ export interface AutopilotStatus {
   enabled: boolean; mode: 'propose' | 'build'; goal: string; maxRunsPerDay: number; minGapMinutes: number
   deploy: 'never' | 'ask' | 'auto'; autoApply: boolean; runsToday: number; lastStart: number | null; master: boolean
 }
+/** A folder path as typed or pasted (Explorer's "Copy as path" adds quotes). */
+export const cleanPath = (s: string): string => s.trim().replace(/^["']+|["']+$/g, '').trim()
+
 export interface ControlProject {
   name: string; path: string; defaultTrade?: string; models?: Record<string, string>; deploy?: string | null
   autopilot?: AutopilotStatus; busy?: boolean

@@ -1,6 +1,6 @@
 // New project in 4 steps: ① pick the folder, AI scans it · ② the owner describes the project and the work ·
 // ③ AI proposes a team of agents (edit, add, choose each agent's AI) · ④ first task, for one agent or the team.
-import { api, esc, type AgentDraft, type AgentTemplate, type ProviderInfo, type WorkflowAgent } from './api.js'
+import { api, esc, type AgentDraft, type AgentTemplate, type ProviderInfo, type WorkflowAgent, cleanPath } from './api.js'
 import { flowDiagram } from './flow-diagram.js'
 import type { Profile, ProposedAgent } from './workflow-panel.js'
 
@@ -53,7 +53,7 @@ export class Wizard {
   }
 
   private async browse(path: string): Promise<void> {
-    try { this.fs = await api(`/api/fs?path=${enc(path)}`); this.path = this.fs!.path } catch (e) { this.error = (e as Error).message }
+    try { this.fs = await api(`/api/fs?path=${enc(path)}`); this.path = this.fs!.path; this.error = '' } catch (e) { this.path = path; this.error = `${(e as Error).message}: ${path}` }
     this.render()
   }
 
@@ -64,6 +64,13 @@ export class Wizard {
       <ol class="wz-steps">${STEPS.map((s, i) => `<li class="${i + 1 === this.step ? 'on' : i + 1 < this.step ? 'done' : ''}"><span>${i + 1 < this.step ? '✓' : i + 1}</span>${s}</li>`).join('')}</ol>`
     const body = this.step === 1 ? this.step1() : this.step === 2 ? this.step2() : this.step === 3 ? this.step3() : this.step4()
     this.el.innerHTML = `<div class="wz">${head}${this.error ? `<div class="wz-error">⚠ ${esc(this.error)}</div>` : ''}${body}</div>`
+    // A typed or pasted folder opens on Enter or when leaving the field (bound here: the workbench stops key events higher up)
+    const pathIn = this.el.querySelector<HTMLInputElement>('#wz-path')
+    if (pathIn) {
+      const open = () => { const v = cleanPath(pathIn.value); if (v && v !== this.fs?.path) { this.error = ''; void this.browse(v) } }
+      pathIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); open() } })
+      pathIn.addEventListener('change', open)
+    }
   }
 
   private step1(): string {
@@ -161,7 +168,7 @@ export class Wizard {
   // ---------- actions ----------
 
   private input(t: HTMLInputElement): void {
-    if (t.id === 'wz-path') this.path = t.value
+    if (t.id === 'wz-path') this.path = cleanPath(t.value)
     if (t.id === 'wz-name') this.name = t.value
     if (t.id === 'wz-desc') { this.description = t.value; this.el.querySelector<HTMLButtonElement>('[data-next]')!.disabled = !t.value.trim() }
     if (t.id === 'wz-work') this.work = t.value

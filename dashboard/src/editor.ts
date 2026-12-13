@@ -20,7 +20,7 @@ import { api, apiBase, esc } from './api.js'
 import { diffLines } from './markdown.js'
 import { notify, prefs, reg, isLightTheme } from './ext.js'
 
-interface Open { key: string; project: string; path: string; pane: HTMLElement; view?: EditorView; mtime?: number; saved: string; dirty: boolean; kind: 'text' | 'image' | 'binary' | 'large'; timer?: number; base?: string | null; baseAt?: number; gitTimer?: number }
+interface Open { key: string; project: string; path: string; pane: HTMLElement; view?: EditorView; mtime?: number; saved: string; dirty: boolean; /** the file's line ending, kept on save (the editor works with \n) */ eol?: '\n' | '\r\n'; kind: 'text' | 'image' | 'binary' | 'large'; timer?: number; base?: string | null; baseAt?: number; gitTimer?: number }
 
 // ---- Git change markers in the gutter (added / modified / deleted lines vs. the last commit) ----
 class GitMark extends GutterMarker {
@@ -172,9 +172,11 @@ export class FileEditors {
         o.pane.innerHTML = `<div class="wb-empty">${f.binary ? 'This file is binary and cannot be shown as text.' : `This file is too large to open here (${(f.size / 1048576).toFixed(1)} MB).`}</div>`
         return
       }
-      o.saved = f.content; o.mtime = f.mtime; o.dirty = false
+      o.eol = f.content.includes('\r\n') ? '\r\n' : '\n'
+      const text = f.content.replace(/\r\n/g, '\n') // CodeMirror stores \n; compare and save against that
+      o.saved = text; o.mtime = f.mtime; o.dirty = false
       o.pane.innerHTML = '<div class="cm-host"></div>'
-      o.view = new EditorView({ state: EditorState.create({ doc: f.content, extensions: this.extensions(o) }), parent: o.pane.querySelector('.cm-host')! })
+      o.view = new EditorView({ state: EditorState.create({ doc: text, extensions: this.extensions(o) }), parent: o.pane.querySelector('.cm-host')! })
       void this.loadBase(o)
     } catch (e) { o.pane.innerHTML = `<div class="wb-empty">${esc((e as Error).message)}</div>` }
   }
@@ -183,7 +185,7 @@ export class FileEditors {
     o.baseAt = Date.now()
     try {
       const r = await api<{ tracked: boolean; content?: string }>(`/api/projects/${encodeURIComponent(o.project)}/git-base?path=${encodeURIComponent(o.path)}`)
-      o.base = r.tracked ? r.content ?? '' : null
+      o.base = r.tracked ? (r.content ?? '').replace(/\r\n/g, '\n') : null
     } catch { o.base = null }
     this.paintGit(o)
   }
@@ -226,7 +228,8 @@ export class FileEditors {
     if (prefs().formatOnSave && !force) await this.format(o.project, o.path, true)
     const content = o.view.state.doc.toString()
     try {
-      const r = await api<{ mtime: number }>(`/api/projects/${encodeURIComponent(o.project)}/file`, { path: o.path, content, mtime: o.mtime, force })
+      const onDisk = o.eol === '\r\n' ? content.replace(/\n/g, '\r\n') : content // keep the file's CRLF / LF
+      const r = await api<{ mtime: number }>(`/api/projects/${encodeURIComponent(o.project)}/file`, { path: o.path, content: onDisk, mtime: o.mtime, force })
       o.mtime = r.mtime; o.saved = content; o.dirty = o.view.state.doc.toString() !== content
       this.onState()
       reg.emit('fileSaved', { project: o.project, path: o.path })

@@ -221,17 +221,32 @@ export function registerTerminal(): void {
         }
         if (t.pend) t.pendTimer = window.setTimeout(() => out(t, '', true), 120)
       }
+      /** Keep each terminal's Folder list in step with the projects (a terminal opened before they loaded had none). */
+      const syncFolders = () => {
+        const names = host.projects().map((p) => p.name)
+        for (const t of sessions) {
+          if (!t.project && names[0]) { t.project = names[0]; if (!t.job) t.title = t.project }
+          const want = [...names]
+          if (t.project && !want.includes(t.project)) want.unshift(t.project)
+          const have = Array.from(t.sel.options, (o) => o.value)
+          if (have.join('\u0000') !== want.join('\u0000')) t.sel.innerHTML = want.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')
+          if (t.sel.value !== t.project) t.sel.value = t.project
+        }
+        drawList()
+      }
+      reg.onChange(syncFolders)
       const focus = (t: TermSession) => { active = t; for (const x of sessions) x.el.hidden = x !== t; drawList(); setTimeout(() => t.input.focus(), 0) }
       const create = (project = host.currentProject() ?? host.projects()[0]?.name ?? ''): TermSession => {
         const box = document.createElement('div')
         box.className = 'term'
         box.innerHTML = `<div class="term-out" tabindex="0"></div>
-          <div class="term-in"><select class="term-proj" title="Folder">${host.projects().map((p) => `<option ${p.name === project ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+          <div class="term-in"><select class="term-proj" title="Folder (project the command runs in)"></select>
           <span class="term-ps">PS&gt;</span><input class="term-cmd" spellcheck="false" autocomplete="off" placeholder="Type a command and press Enter (runs in the project folder; Ctrl+C stops it)">
           <button class="sb-btn" data-clear title="Clear">⌫</button></div>`
         host$.append(box)
         const t: TermSession = { id: nextId++, project, el: box, out: box.querySelector('.term-out')!, input: box.querySelector('.term-cmd')!, sel: box.querySelector('.term-proj')!, job: null, title: project || 'terminal', pend: '', pendTimer: 0 }
         sessions.push(t)
+        syncFolders()
         write(t, `Terminal ${t.id} — commands run in the selected project folder on this computer (PowerShell on Windows).\n`, 'term-dim')
         t.input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter' && t.input.value.trim()) { const c = t.input.value; t.input.value = ''; if (c.trim() === 'cls' || c.trim() === 'clear') { t.out.replaceChildren(); return } void runCmd(t, c) }
@@ -240,7 +255,7 @@ export function registerTerminal(): void {
           else if (e.key === 'c' && e.ctrlKey && t.job) { e.preventDefault(); void api(`/api/exec/${t.job}/kill`, {}); write(t, '^C\n', 'term-dim') }
           else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); t.out.replaceChildren() }
         })
-        t.sel.addEventListener('change', () => { t.project = t.sel.value; t.title = t.project; drawList() })
+        t.sel.addEventListener('change', () => { t.project = t.sel.value; if (!t.job) t.title = t.project; drawList() })
         box.querySelector('[data-clear]')!.addEventListener('click', () => t.out.replaceChildren())
         box.addEventListener('click', (e) => {
           const fl = (e.target as HTMLElement).closest<HTMLElement>('[data-flink]')?.dataset.flink
@@ -259,6 +274,7 @@ export function registerTerminal(): void {
         else drawList()
       }
       const runCmd = async (t: TermSession, cmd: string) => {
+        if (!t.project) { write(t, '\nNo project folder yet: add a project, then pick it in the Folder list below.\n', 'bad'); return }
         hist.push(cmd); localStorage.setItem('aiw.termHist', JSON.stringify(hist.slice(-200))); hi = hist.length
         write(t, `\n${t.project}> ${cmd}\n`, 'term-cmdline')
         let all = ''

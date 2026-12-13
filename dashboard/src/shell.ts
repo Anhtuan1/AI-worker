@@ -65,12 +65,13 @@ export class Shell {
   private fileOpen = new Set<string>()
   private layout: Layout
   private paletteSel = 0
-  private paletteMode: 'commands' | 'goto' | 'theme' | 'files' | 'pick' = 'commands'
+  private paletteMode: 'commands' | 'goto' | 'theme' | 'files' | 'pick' | 'symbols' = 'commands'
   private pickItems: PaletteItem[] = []
   private pickDone: ((v: string | null) => void) | null = null
   private pickPlaceholder = ''
   private paletteThemeBefore = ''
   private quickFiles = new Map<string, string[]>()
+  private quickSyms = new Map<string, Array<{ name: string; kind: string; line: number; path: string }>>()
   private sideViews = new Map<string, HTMLElement>()
   private panelViews = new Map<string, HTMLElement>()
   private chord = false
@@ -813,6 +814,7 @@ export class Shell {
       { id: 'file.revert', title: 'File: Revert File', run: () => this.deps.revertActive() },
       { id: 'file.reveal', title: 'File: Reveal Active File in Explorer', key: 'Ctrl+K R', run: () => { const f = file(); if (f) this.reveal(f.project, f.path) } },
       { id: 'file.copyPath', title: 'File: Copy Relative Path of Active File', run: () => { const f = file(); if (f) void navigator.clipboard?.writeText(f.path) } },
+      { id: 'editor.workspaceSymbol', title: 'Go to Symbol in Workspace… (or type # in Ctrl+P)', key: 'Ctrl+Alt+T', run: () => this.openSymbols() },
       { id: 'file.gotoLine', title: 'Go to Line…', key: 'Ctrl+G', run: () => { const f = file(); const n = Number(prompt('Go to line')); if (f && n) this.deps.openFile(f.project, f.path, n) } },
       { id: 'search.find', title: 'Search: Find in Files', key: 'Ctrl+Shift+F', run: () => { this.showActivity('search', false); reg.emit('search:focus') } },
       { id: 'view.sidebar', title: 'View: Toggle Primary Side Bar', key: 'Ctrl+B', run: () => this.toggle('sidebar') },
@@ -874,6 +876,11 @@ export class Shell {
     for (const p of this.projects) for (const v of PROJECT_VIEWS) views.push({ id: `go:${p.name}:${v}`, label: `${VIEW[v][0]} ${p.name} › ${VIEW[v][1]}`, hint: 'view', run: () => this.deps.go(p.name, v) })
     const runs: PaletteItem[] = this.runs.slice(0, 40).map((r) => ({ id: `run:${r.project}:${r.id}`, label: `▶ ${r.task.split('\n')[0].slice(0, 80)}`, hint: `run · ${r.project} · ${time(r.startedAt)}`, run: () => this.deps.openRun(r.project, r.id) }))
     if (mode === 'goto') return [...views, ...runs]
+    if (mode === 'symbols') {
+      const p = this.route.project ?? this.projects[0]?.name
+      const KIND: Record<string, string> = { class: '◆', interface: '◇', enum: '▤', type: 'T', fn: 'ƒ', method: 'ƒ', heading: '#', section: '§' }
+      return (p ? this.quickSyms.get(p) ?? [] : []).map((x) => ({ id: `s:${x.path}:${x.line}`, label: `${KIND[x.kind] ?? '•'} ${x.name}`, hint: `${x.path}:${x.line}`, run: () => this.deps.openFile(p!, x.path, x.line) }))
+    }
     if (mode === 'files') {
       const p = this.route.project ?? this.projects[0]?.name
       const files = p ? this.quickFiles.get(p) : undefined
@@ -884,6 +891,25 @@ export class Shell {
     const cmds: PaletteItem[] = [...reg.commands.values()].map((c) => ({ id: c.id, label: c.title, hint: c.plugin ? `${c.plugin}` : c.hint, key: c.key, run: () => reg.run(c.id) }))
     for (const p of this.projects) cmds.push({ id: `cycle:${p.name}`, label: `Loop: Run One Improvement Cycle for ${p.name}`, run: () => void api(`/api/projects/${encodeURIComponent(p.name)}/discover`, {}).then(() => this.deps.go(p.name, 'watch')).catch((e: Error) => notify(e.message, 'error')) })
     return cmds
+  }
+
+  /** Symbols of the current project for "#" in quick open / Ctrl+Alt+T (cached for a minute). */
+  async loadSymbols(): Promise<void> {
+    const p = this.route.project ?? this.projects[0]?.name
+    if (!p || this.quickSyms.has(p)) return
+    try {
+      this.quickSyms.set(p, (await api<{ symbols: Array<{ name: string; kind: string; line: number; path: string }> }>(`/api/projects/${encodeURIComponent(p)}/symbols`)).symbols)
+      if (!this.$('palette').classList.contains('hidden')) this.renderPalette()
+    } catch { /* offline */ }
+    setTimeout(() => this.quickSyms.delete(p), 60000)
+  }
+
+  /** Quick open in symbol mode, like VS Code's Ctrl+T. */
+  openSymbols(): void {
+    this.openPalette('files')
+    const input = this.$('palette').querySelector<HTMLInputElement>('#pal-input')!
+    input.value = '#'
+    input.dispatchEvent(new Event('input'))
   }
 
   /** Let the user pick one item (like VS Code's quick pick). Resolves with the item id, or null when dismissed. */
@@ -897,7 +923,7 @@ export class Shell {
     })
   }
 
-  openPalette(mode: 'commands' | 'goto' | 'theme' | 'files' | 'pick'): void {
+  openPalette(mode: 'commands' | 'goto' | 'theme' | 'files' | 'pick' | 'symbols'): void {
     if (mode !== 'pick' && this.pickDone) { const d = this.pickDone; this.pickDone = null; d(null) }
     this.paletteMode = mode
     this.paletteSel = 0
@@ -905,11 +931,13 @@ export class Shell {
     const pal = this.$('palette')
     pal.classList.remove('hidden')
     const ph: Record<string, string> = { pick: this.pickPlaceholder, commands: 'Type a command (remove ">" to search files and views)', goto: 'Go to a project view or a run', theme: 'Select Color Theme (Up/Down to preview)', files: 'Search files by name (type ">" for commands)' }
-    pal.innerHTML = `<div class="pal-box"><input id="pal-input" autocomplete="off" spellcheck="false" placeholder="${ph[mode]}" value="${mode === 'commands' ? '>' : ''}"><div id="pal-list"></div></div>`
+    pal.innerHTML = `<div class="pal-box"><input id="pal-input" autocomplete="off" spellcheck="false" placeholder="${esc(ph[mode] ?? '')}" value="${mode === 'commands' ? '&gt;' : ''}"><div id="pal-list"></div></div>`
     const input = pal.querySelector<HTMLInputElement>('#pal-input')!
     input.addEventListener('input', () => {
       if (this.paletteMode === 'files' && input.value.startsWith('>')) this.paletteMode = 'commands'
       else if (this.paletteMode === 'commands' && !input.value.startsWith('>')) this.paletteMode = 'files'
+      else if (this.paletteMode === 'files' && input.value.startsWith('#')) { this.paletteMode = 'symbols'; void this.loadSymbols() }
+      else if (this.paletteMode === 'symbols' && !input.value.startsWith('#')) this.paletteMode = 'files'
       this.paletteSel = 0; this.renderPalette()
     })
     pal.querySelector('#pal-list')!.addEventListener('click', (e) => {
@@ -936,7 +964,7 @@ export class Shell {
   private matches(): PaletteItem[] {
     const raw = this.$('palette').querySelector<HTMLInputElement>('#pal-input')?.value ?? ''
     const items = this.items()
-    const q = raw.replace(/^>/, '').trim().toLowerCase()
+    const q = raw.replace(/^[>#]/, '').trim().toLowerCase()
     if (!q) return items.slice(0, 80)
     const words = q.split(/\s+/)
     return items
@@ -955,7 +983,7 @@ export class Shell {
     const list = this.$('palette').querySelector('#pal-list')!
     list.innerHTML = items.length
       ? items.map((c, i) => `<button class="pal-item ${i === this.paletteSel ? 'sel' : ''}" data-pi="${i}"><span>${esc(c.label)}</span>${c.hint ? `<span class="tdim">${esc(c.hint)}</span>` : ''}${c.key ? `<kbd>${esc(c.key)}</kbd>` : ''}</button>`).join('')
-      : `<div class="sb-empty">${this.paletteMode === 'files' && !this.quickFiles.size ? 'Loading files…' : 'No matching results'}</div>`
+      : `<div class="sb-empty">${this.paletteMode === 'files' && !this.quickFiles.size ? 'Loading files…' : this.paletteMode === 'symbols' && !this.quickSyms.size ? 'Indexing symbols…' : 'No matching results'}</div>`
     list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' })
     if (this.paletteMode === 'theme') items[this.paletteSel]?.preview?.()
   }

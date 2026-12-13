@@ -165,6 +165,7 @@ Shortcuts:
 | `Ctrl+Shift+B` | Run a task (npm/pnpm scripts, composer, make, `.ai-worker/tasks.json`) |
 | `Ctrl+K V` | Markdown preview to the side |
 | `Ctrl+Shift+O` | Go to a function, class or heading in the open file |
+| `Ctrl+Alt+T` (or `#` in Ctrl+P) | Go to a function, class or type anywhere in the project (the browser keeps Ctrl+T for new tabs) |
 | `Ctrl+Alt+H` | Git history (commit graph, search by message or author) |
 | `Shift+Alt+F` | Format the file with Prettier (JS/TS, JSON, CSS, HTML, Markdown, YAML; keeps your quote and semicolon style) |
 | `Ctrl+\` | Split right: open a second file beside the current one |

@@ -2,7 +2,7 @@
 import { WorkflowPanel } from './workflow-panel.js'
 import { RulesPanel } from './rules-panel.js'
 import { PoChat } from './po-chat.js'
-import { api, esc, type BacklogItem, type ControlProject, type Pack, type ProviderInfo, type Settings, type TeamAgent } from './api.js'
+import { api, esc, type BacklogItem, type ControlProject, type Pack, type ProviderInfo, type Settings, type TeamAgent, cleanPath } from './api.js'
 
 const RISK: Record<string, [string, string]> = { low: ['Low risk', 'ok'], medium: ['Medium risk', 'warn'], high: ['High risk', 'bad'] }
 const BSTATE: Record<BacklogItem['status'], [string, string]> = {
@@ -38,7 +38,12 @@ export class Projects {
     private giveTask: (project: string, trade: string, text: string) => void = () => {}) {
     // Panels in .pj-panel (workflow, rules, PO chat) handle their own events
     el.addEventListener('click', (e) => { const t = e.target as HTMLElement; if (!t.closest('.pj-panel')) void this.click(t) })
-    el.addEventListener('change', (e) => { const t = e.target as HTMLElement; if (!t.closest('.pj-panel')) void this.change(t) })
+    el.addEventListener('change', (e) => {
+      const t = e.target as HTMLElement
+      if (t.id === 'ap-path') { const v = cleanPath((t as HTMLInputElement).value); if (v) void this.browse(v); return } // typed / pasted folder
+      if (!t.closest('.pj-panel')) void this.change(t)
+    })
+    el.addEventListener('keydown', (e) => { const t = e.target as HTMLInputElement; if (t.id === 'ap-path' && e.key === 'Enter') { e.preventDefault(); const v = cleanPath(t.value); if (v) void this.browse(v) } }, true)
   }
 
   async load(): Promise<void> {
@@ -335,7 +340,7 @@ export class Projects {
     const msg = this.q('#ap-msg')
     try {
       const p = await api<ControlProject>('/api/projects', {
-        path: this.q<HTMLInputElement>('#ap-path').value, name: this.q<HTMLInputElement>('#ap-name').value,
+        path: cleanPath(this.q<HTMLInputElement>('#ap-path').value), name: this.q<HTMLInputElement>('#ap-name').value,
         trade: this.q<HTMLSelectElement>('#ap-trade').value,
         models: { reasoning: this.q<HTMLInputElement>('#ap-reasoning').value, fast: this.q<HTMLInputElement>('#ap-fast').value },
       })

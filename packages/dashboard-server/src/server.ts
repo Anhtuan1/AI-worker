@@ -12,6 +12,7 @@ import { mountControl, isSafeRequest, isLocalRequest, isLocalOrigin, setRemoteCh
 import { mountWorkspace } from './workspace.js'
 import { mountPlugins } from './plugins.js'
 import { mountEditorTools } from './editor-tools.js'
+import { mountSymbols } from './symbols.js'
 import { RemoteAccess, viaTailnet, tailscaleInfo, COOKIE, LOGIN_PAGE } from './remote.js'
 import { join, dirname } from 'path'
 import { DB_PATH } from '@ai-worker/shared'
@@ -244,6 +245,7 @@ export function createDashboardServer(
   // Editor workspace (files, search, terminal) and plugins — before the SPA fallback
   const wsProjects = () => options.control?.projects() ?? []
   mountWorkspace(app, wsProjects)
+  mountSymbols(app, wsProjects)
   mountEditorTools(app, wsProjects, options.control?.ask ? (p, prompt, tier) => options.control!.ask!(p, prompt, tier) : undefined)
   mountPlugins(app, wsProjects, { dir: options.pluginsDir, broadcast: (m) => broadcaster.broadcast(m) })
 

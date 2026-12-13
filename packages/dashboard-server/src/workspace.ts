@@ -10,7 +10,7 @@ import { isLocalRequest, isSafeRequest } from './control.js'
 
 export interface WorkspaceProject { name: string; path: string }
 
-const SKIP_SEARCH = new Set(['.git', 'node_modules', 'dist', 'build', '.next', 'vendor', 'output', 'backup', '__pycache__', '.venv', 'coverage', '.cache'])
+export const SKIP_SEARCH = new Set(['.git', 'node_modules', 'dist', 'build', '.next', 'vendor', 'output', 'backup', '__pycache__', '.venv', 'coverage', '.cache'])
 const MAX_READ = 2 * 1024 * 1024
 const MAX_SEARCH_FILE = 1024 * 1024
 

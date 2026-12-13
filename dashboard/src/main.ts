@@ -95,7 +95,7 @@ let queue: QueueItem[] = []
 let settings: Pick<Settings, 'autopilot' | 'maxParallel'> = { autopilot: true, maxParallel: 2 }
 const taskForm = new TaskForm(document.getElementById('tab-task')!, () => go(route.project, 'watch'))
 const reloadProjects = () => {
-  void api<{ projects: ControlProject[]; settings: Settings }>('/api/control').then((c) => { settings = c.settings; projectList = c.projects; renderExtra(); renderNav() }).catch(() => {})
+  void api<{ projects: ControlProject[]; settings: Settings }>('/api/control').then((c) => { settings = c.settings; projectList = c.projects; renderExtra(); renderNav(); reg.changed() }).catch(() => {})
   if (route.tab === 'home') void home.load()
 }
 const giveTask = (project: string, trade: string, text: string) => { void go(project, 'task').then(() => taskForm.prefill(project, trade, text)) }
@@ -371,7 +371,7 @@ async function go(project: string | null, tab: Tab, fromUrl = false): Promise<vo
   else if (tab.startsWith('ext:')) pane = extPane(tab.slice(4))
   if (route.tab !== tab) return // the user moved on while the file loaded
   canvasWrap.querySelectorAll<HTMLElement>(':scope > .tab-pane').forEach((el) => el.classList.toggle('active', pane ? el === pane : el.id === `tab-${tab}`))
-  if (!projectList.length || changed) { try { const c = await api<{ projects: ControlProject[]; settings: Settings }>('/api/control'); projectList = c.projects; settings = c.settings } catch { /* offline */ } }
+  if (!projectList.length || changed) { try { const c = await api<{ projects: ControlProject[]; settings: Settings }>('/api/control'); projectList = c.projects; settings = c.settings; reg.changed() } catch { /* offline */ } }
   shell.setRoute({ project: route.project, tab })
   renderNav()
   if (tab === 'loop') loopPage.render()
@@ -420,7 +420,7 @@ function fromUrl(): void {
 }
 window.addEventListener('popstate', fromUrl)
 window.addEventListener('hashchange', fromUrl)
-void api<{ projects: ControlProject[]; settings: Settings }>('/api/control').then((c) => { projectList = c.projects; settings = c.settings }).catch(() => {}).finally(fromUrl)
+void api<{ projects: ControlProject[]; settings: Settings }>('/api/control').then((c) => { projectList = c.projects; settings = c.settings; reg.changed() }).catch(() => {}).finally(fromUrl)
 void results.refresh()
 setInterval(() => void results.refresh(), 5000)
 
