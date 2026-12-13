@@ -164,6 +164,9 @@ Shortcuts:
 | `Ctrl+Alt+E` | Explain the selection with AI (AI panel) |
 | `Ctrl+Shift+B` | Run a task (npm/pnpm scripts, composer, make, `.ai-worker/tasks.json`) |
 | `Ctrl+K V` | Markdown preview to the side |
+| `Shift+Alt+F` | Format the file with Prettier (JS/TS, JSON, CSS, HTML, Markdown, YAML; keeps your quote and semicolon style) |
+| `Ctrl+\` | Split right: open a second file beside the current one |
+| `` Ctrl+Shift+` `` | New terminal |
 | `Ctrl+Shift+X` | Extensions |
 | `Ctrl+Shift+G` | Source Control (Git extension) |
 | `` Ctrl+` `` | Terminal |
@@ -218,6 +221,13 @@ Writing files and running commands work only from this computer. A signed-in pho
   ```
 - **Problems**: errors printed in the terminal go to the Problems panel, with a link to the file and line. Recognised formats: tsc, `file:line:col` (eslint, gcc, …), PHP and Python.
 - **Outline**: functions, classes and headings of the open file, under Explorer.
+- **Git markers**: a colour bar beside the line numbers shows each line's change since the last commit. Green means added, blue means changed, and a red tick means deleted.
+- **Replace across files**: in Search, the ▸ button opens the Replace box. ⇄ replaces in one file; **⇄ All** replaces everywhere.
+  - Each replace first shows how many changes it will make in how many files, and asks before writing.
+  - The old versions are kept in `~/.ai-worker/file-history/`.
+  - `$1` works in regex mode only.
+- **Terminals**: open as many as you need with ＋ New. A task started while a terminal is busy opens a new one instead of interrupting it.
+- **Format on save**: turn it on in Preferences.
 
 #### Extensions (plugins)
 

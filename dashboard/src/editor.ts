@@ -1,8 +1,8 @@
 // dashboard/src/editor.ts
 // Code editor tabs (CodeMirror 6). Each open file gets its own pane and editor state; Ctrl+S saves
 // (the server keeps the previous version), a changed-on-disk check protects work an agent did meanwhile.
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, rectangularSelection, crosshairCursor, dropCursor } from '@codemirror/view'
-import { EditorState, Compartment, type Extension } from '@codemirror/state'
+import { EditorView, keymap, gutter, GutterMarker, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, rectangularSelection, crosshairCursor, dropCursor } from '@codemirror/view'
+import { EditorState, Compartment, StateField, StateEffect, RangeSet, RangeSetBuilder, type Extension } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
 import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
@@ -20,7 +20,38 @@ import { api, apiBase, esc } from './api.js'
 import { diffLines } from './markdown.js'
 import { notify, prefs, reg, isLightTheme } from './ext.js'
 
-interface Open { key: string; project: string; path: string; pane: HTMLElement; view?: EditorView; mtime?: number; saved: string; dirty: boolean; kind: 'text' | 'image' | 'binary' | 'large'; timer?: number }
+interface Open { key: string; project: string; path: string; pane: HTMLElement; view?: EditorView; mtime?: number; saved: string; dirty: boolean; kind: 'text' | 'image' | 'binary' | 'large'; timer?: number; base?: string | null; baseAt?: number; gitTimer?: number }
+
+// ---- Git change markers in the gutter (added / modified / deleted lines vs. the last commit) ----
+class GitMark extends GutterMarker {
+  constructor(readonly kind: 'add' | 'mod' | 'del') { super() }
+  eq(o: GitMark): boolean { return o.kind === this.kind }
+  toDOM(): Node { const d = document.createElement('div'); d.className = `git-m git-${this.kind}`; d.title = this.kind === 'add' ? 'Added since the last commit' : this.kind === 'mod' ? 'Changed since the last commit' : 'Lines deleted here'; return d }
+}
+const MARK = { add: new GitMark('add'), mod: new GitMark('mod'), del: new GitMark('del') }
+const setGit = StateEffect.define<RangeSet<GutterMarker>>()
+const gitField = StateField.define<RangeSet<GutterMarker>>({
+  create: () => RangeSet.empty,
+  update(v, tr) { for (const e of tr.effects) if (e.is(setGit)) return e.value; return tr.docChanged ? v.map(tr.changes) : v },
+})
+const gitGutter: Extension = [gitField, gutter({ class: 'cm-git-gutter', markers: (v) => v.state.field(gitField) })]
+
+/** Which lines of `doc` are added / modified, and where lines were deleted, compared with `base`. */
+export function gitMarks(base: string, doc: string): Array<{ line: number; kind: 'add' | 'mod' | 'del' }> {
+  const d = diffLines(base, doc)
+  if (!d) return []
+  const out: Array<{ line: number; kind: 'add' | 'mod' | 'del' }> = []
+  let line = 1
+  for (let i = 0; i < d.length;) {
+    if (d[i].t === ' ') { line++; i++; continue }
+    let dels = 0, adds = 0
+    const start = line
+    while (i < d.length && d[i].t !== ' ') { if (d[i].t === '-') dels++; else { adds++; line++ } i++ }
+    if (adds) for (let k = 0; k < adds; k++) out.push({ line: start + k, kind: dels ? 'mod' : 'add' })
+    else out.push({ line: Math.max(1, start), kind: 'del' })
+  }
+  return out
+}
 
 const IMG = /\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)$/i
 export function langFor(path: string): Extension {
@@ -63,6 +94,7 @@ export class FileEditors {
   private extensions(o: Open): Extension[] {
     const p = prefs()
     return [
+      gitGutter,
       this.gutter.of(p.lineNumbers ? [lineNumbers(), highlightActiveLineGutter(), foldGutter()] : []),
       history(), drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(),
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }), bracketMatching(), closeBrackets(), autocompletion(),
@@ -83,6 +115,7 @@ export class FileEditors {
         clearTimeout(this.symTimer); this.symTimer = window.setTimeout(() => reg.emit('doc:changed', { project: o.project, path: o.path }), 600)
         const dirty = u.state.doc.toString() !== o.saved
         if (dirty !== o.dirty) { o.dirty = dirty; this.onState() }
+        clearTimeout(o.gitTimer); o.gitTimer = window.setTimeout(() => this.paintGit(o), 400)
         if (dirty && prefs().autoSave === 'afterDelay') { clearTimeout(o.timer); o.timer = window.setTimeout(() => void this.save(o.key), 1200) }
       }),
     ]
@@ -114,6 +147,7 @@ export class FileEditors {
       this.open.set(key, o)
       await this.load(o)
     }
+    else if (o.view && Date.now() - (o.baseAt ?? 0) > 20_000) void this.loadBase(o) // a commit may have happened meanwhile
     if (line && o.view) {
       const ln = o.view.state.doc.line(Math.min(Math.max(1, line), o.view.state.doc.lines))
       o.view.dispatch({ selection: { anchor: ln.from, head: ln.to }, effects: EditorView.scrollIntoView(ln.from, { y: 'center' }) })
@@ -139,12 +173,55 @@ export class FileEditors {
       o.saved = f.content; o.mtime = f.mtime; o.dirty = false
       o.pane.innerHTML = '<div class="cm-host"></div>'
       o.view = new EditorView({ state: EditorState.create({ doc: f.content, extensions: this.extensions(o) }), parent: o.pane.querySelector('.cm-host')! })
+      void this.loadBase(o)
     } catch (e) { o.pane.innerHTML = `<div class="wb-empty">${esc((e as Error).message)}</div>` }
+  }
+
+  private async loadBase(o: Open): Promise<void> {
+    o.baseAt = Date.now()
+    try {
+      const r = await api<{ tracked: boolean; content?: string }>(`/api/projects/${encodeURIComponent(o.project)}/git-base?path=${encodeURIComponent(o.path)}`)
+      o.base = r.tracked ? r.content ?? '' : null
+    } catch { o.base = null }
+    this.paintGit(o)
+  }
+  private paintGit(o: Open): void {
+    const v = o.view
+    if (!v) return
+    const b = new RangeSetBuilder<GutterMarker>()
+    if (o.base !== null && o.base !== undefined) {
+      const doc = v.state.doc
+      let last = 0
+      for (const m of gitMarks(o.base, doc.toString())) {
+        if (m.line > doc.lines || m.line <= last) continue
+        last = m.line
+        const pos = doc.line(m.line).from
+        b.add(pos, pos, MARK[m.kind])
+      }
+    }
+    v.dispatch({ effects: setGit.of(b.finish()) })
+  }
+
+  /** Format the file with Prettier (on the server). Returns false when there is no formatter for it. */
+  async format(project: string, path: string, quiet = false): Promise<boolean> {
+    const o = this.open.get(FileEditors.key(project, path))
+    const v = o?.view
+    if (!o || !v) return false
+    const before = v.state.doc.toString()
+    try {
+      const r = await api<{ content: string }>('/api/format', { path, content: before, tabSize: prefs().tabSize })
+      if (v.state.doc.toString() !== before) return false // typed meanwhile
+      if (r.content === before) { if (!quiet) notify('Already formatted', 'info', { source: 'Format' }); return true }
+      const head = Math.min(v.state.selection.main.head, r.content.length)
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: r.content }, selection: { anchor: head } })
+      return true
+    } catch (e) { if (!quiet) notify((e as Error).message, 'warn', { source: 'Format' }); return false }
   }
 
   async save(key: string, force = false): Promise<boolean> {
     const o = this.open.get(key)
     if (!o?.view) return false
+    if (prefs().formatOnSave && !force) await this.format(o.project, o.path, true)
     const content = o.view.state.doc.toString()
     try {
       const r = await api<{ mtime: number }>(`/api/projects/${encodeURIComponent(o.project)}/file`, { path: o.path, content, mtime: o.mtime, force })
@@ -213,6 +290,8 @@ export class FileEditors {
       let m: RegExpExecArray | null
       if (ext === 'md' || ext === 'markdown') {
         if ((m = /^(#{1,6})\s+(.+)/.exec(l))) out.push({ name: m[2].trim(), kind: 'H' + m[1].length, line: i, depth: m[1].length - 1 })
+      } else if (ext === 'json' || ext === 'webmanifest') {
+        if ((m = /^(\s*)"([^"]+)"\s*:/.exec(l)) && m[1].length <= 4) out.push({ name: m[2], kind: 'type', line: i, depth: Math.max(0, Math.floor(m[1].length / 2) - 1) })
       } else if (ext === 'py') {
         if ((m = /^(\s*)(def|class)\s+(\w+)/.exec(l))) out.push({ name: m[3], kind: m[2] === 'class' ? 'class' : 'fn', line: i, depth: Math.floor(m[1].length / 4) })
       } else if (ext === 'css' || ext === 'scss' || ext === 'less') {

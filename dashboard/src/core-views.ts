@@ -13,7 +13,7 @@ const enc = encodeURIComponent
 
 // ================= Search =================
 export function registerSearch(): void {
-  let state = { q: '', regex: false, cs: false, word: false, include: '', project: '' }
+  let state = { q: '', regex: false, cs: false, word: false, include: '', project: '', replace: '', showReplace: false }
   let busy = false
   let result: { files: Array<{ path: string; matches: Array<{ line: number; col: number; text: string }> }>; total: number; truncated: boolean } | null = null
   const collapsed = new Set<string>()
@@ -31,12 +31,13 @@ export function registerSearch(): void {
           } catch { return esc(text.trim()) }
         }
         el.innerHTML = `<div class="sv">
-          <div class="sv-row"><input id="sv-q" placeholder="Search" value="${esc(state.q)}" spellcheck="false">
+          <div class="sv-row sv-rw"><button class="sv-tog" data-tog-replace title="Toggle Replace">${state.showReplace ? '▾' : '▸'}</button><input id="sv-q" placeholder="Search" value="${esc(state.q)}" spellcheck="false">
             <span class="sv-tg"><button class="${state.cs ? 'on' : ''}" data-tg="cs" title="Match case">Aa</button><button class="${state.word ? 'on' : ''}" data-tg="word" title="Match whole word"><u>ab</u></button><button class="${state.regex ? 'on' : ''}" data-tg="regex" title="Use regular expression">.*</button></span></div>
+          ${state.showReplace ? `<div class="sv-row sv-rw"><span class="sv-tog"></span><input id="sv-r" placeholder="Replace" value="${esc(state.replace)}" spellcheck="false"><button class="sb-btn sv-ra" data-replace-all title="Replace all (shows what will change first)" ${result?.files.length ? '' : 'disabled'}>⇄ All</button></div>` : ''}
           <input id="sv-inc" placeholder="files to include (e.g. *.php, src/**)" value="${esc(state.include)}" spellcheck="false">
           <select id="sv-proj">${projects.map((p) => `<option ${p.name === state.project ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
           <div class="sv-sum">${busy ? 'Searching…' : result ? `${result.total} result${result.total === 1 ? '' : 's'} in ${result.files.length} file${result.files.length === 1 ? '' : 's'}${result.truncated ? ' (stopped early — refine the search)' : ''}` : ''}</div>
-          <div class="sv-res">${(result?.files ?? []).map((f) => `<div class="sv-file"><button class="sv-fh" data-fold="${esc(f.path)}"><span class="tw">${collapsed.has(f.path) ? '▸' : '▾'}</span><b>${esc(f.path.split('/').pop()!)}</b><span class="tdim">${esc(f.path.split('/').slice(0, -1).join('/'))}</span><i class="pt-n">${f.matches.length}</i></button>
+          <div class="sv-res">${(result?.files ?? []).map((f) => `<div class="sv-file"><button class="sv-fh" data-fold="${esc(f.path)}"><span class="tw">${collapsed.has(f.path) ? '▸' : '▾'}</span><b>${esc(f.path.split('/').pop()!)}</b><span class="tdim">${esc(f.path.split('/').slice(0, -1).join('/'))}</span><i class="pt-n">${f.matches.length}</i>${state.showReplace ? `<span class="sv-rf" data-replace-file="${esc(f.path)}" title="Replace in this file">⇄</span>` : ''}</button>
             ${collapsed.has(f.path) ? '' : f.matches.map((m) => `<button class="sv-m" data-open="${esc(f.path)}" data-line="${m.line}"><span class="sv-ln">${m.line}</span>${hl(m.text)}</button>`).join('')}</div>`).join('')}</div></div>`
         const q = el.querySelector<HTMLInputElement>('#sv-q')!
         if (document.activeElement === document.body || !document.activeElement?.closest('.sv')) { /* keep focus where it is */ }
@@ -54,8 +55,26 @@ export function registerSearch(): void {
         busy = false; draw()
         el.querySelector<HTMLInputElement>('#sv-q')?.focus()
       }
+      const doReplace = async (paths?: string[]) => {
+        state.replace = el.querySelector<HTMLInputElement>('#sv-r')?.value ?? state.replace
+        const body = { q: state.q, regex: state.regex, case: state.cs, word: state.word, include: state.include, replace: state.replace, paths }
+        try {
+          const dry = await api<{ files: Array<{ path: string; count: number; preview: Array<{ line: number; before: string; after: string }> }>; total: number }>(`/api/projects/${enc(state.project)}/replace`, { ...body, dry: true })
+          if (!dry.total) { notify('Nothing to replace', 'info', { source: 'Search' }); return }
+          const sample = dry.files.slice(0, 3).flatMap((f) => f.preview.slice(0, 2).map((x) => `${f.path}:${x.line}\n  - ${x.before.trim().slice(0, 90)}\n  + ${x.after.trim().slice(0, 90)}`)).join('\n')
+          if (!confirm(`Replace ${dry.total} occurrence${dry.total === 1 ? '' : 's'} in ${dry.files.length} file${dry.files.length === 1 ? '' : 's'} of ${state.project}?\n\n${sample}\n\nThe old versions are kept in the file history.`)) return
+          const r = await api<{ files: Array<{ path: string }>; total: number }>(`/api/projects/${enc(state.project)}/replace`, body)
+          notify(`Replaced ${r.total} occurrence${r.total === 1 ? '' : 's'} in ${r.files.length} file${r.files.length === 1 ? '' : 's'}`, 'info', { source: 'Search' })
+          reg.emit('files:changed', { project: state.project, paths: r.files.map((f) => f.path) })
+          void run()
+        } catch (err) { notify((err as Error).message, 'error', { source: 'Search' }) }
+      }
       el.addEventListener('click', (e) => {
         const t = e.target as HTMLElement
+        if (t.closest('[data-tog-replace]')) { state.showReplace = !state.showReplace; state.q = el.querySelector<HTMLInputElement>('#sv-q')?.value ?? state.q; draw(); return }
+        if (t.closest('[data-replace-all]')) { void doReplace(); return }
+        const rf = t.closest<HTMLElement>('[data-replace-file]')?.dataset.replaceFile
+        if (rf) { e.stopPropagation(); void doReplace([rf]); return }
         const tg = t.closest<HTMLElement>('[data-tg]')?.dataset.tg as 'cs' | 'word' | 'regex' | undefined
         if (tg) { state[tg] = !state[tg]; void run(); return }
         const fold = t.closest<HTMLElement>('[data-fold]')?.dataset.fold
@@ -64,6 +83,7 @@ export function registerSearch(): void {
         if (op) host.openFile(state.project, op.dataset.open!, Number(op.dataset.line))
       })
       el.addEventListener('change', (e) => { if ((e.target as HTMLElement).id === 'sv-proj') void run() })
+      el.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (t.id === 'sv-r') state.replace = t.value; if (t.id === 'sv-q') state.q = t.value })
       reg.on('search:focus', (q?: string) => { if (q) state.q = q; state.project = host.currentProject() ?? state.project; draw(); const i = el.querySelector<HTMLInputElement>('#sv-q'); i?.focus(); i?.select() })
       draw()
     },
@@ -160,33 +180,68 @@ export function registerExtensions(): void {
   reg.command({ id: 'extensions.install', title: 'Extensions: Install from folder, .zip or git URL…', run: () => void installFrom() })
 }
 
-// ================= Terminal (real shell in the project folder) =================
+// ================= Terminal (real shells in project folders; several sessions) =================
+interface TermSession { id: number; project: string; el: HTMLElement; out: HTMLElement; input: HTMLInputElement; sel: HTMLSelectElement; job: string | null; title: string }
 export function registerTerminal(): void {
   reg.panel({
     id: 'shell', title: 'TERMINAL',
     render(el) {
       const hist: string[] = JSON.parse(localStorage.getItem('aiw.termHist') ?? '[]')
       let hi = hist.length
-      let job: string | null = null
-      let project = host.currentProject() ?? host.projects()[0]?.name ?? ''
-      el.innerHTML = `<div class="term"><div class="term-out" tabindex="0"></div>
-        <div class="term-in"><select class="term-proj" title="Folder">${host.projects().map((p) => `<option ${p.name === project ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
-        <span class="term-ps">PS&gt;</span><input class="term-cmd" spellcheck="false" autocomplete="off" placeholder="Type a command and press Enter (runs in the project folder; Ctrl+C stops it)">
-        <button class="sb-btn" data-clear title="Clear">⌫</button></div></div>`
-      const out = el.querySelector<HTMLElement>('.term-out')!
-      const input = el.querySelector<HTMLInputElement>('.term-cmd')!
-      const sel = el.querySelector<HTMLSelectElement>('.term-proj')!
-      const write = (s: string, cls = '') => { const span = document.createElement('span'); if (cls) span.className = cls; span.textContent = s; const follow = out.scrollHeight - out.scrollTop - out.clientHeight < 40; out.append(span); if (follow) out.scrollTop = out.scrollHeight }
-      write('AI-Worker terminal — commands run in the selected project folder on this computer (PowerShell on Windows).\n', 'term-dim')
-      const runCmd = async (cmd: string) => {
+      const sessions: TermSession[] = []
+      let active: TermSession | null = null
+      let nextId = 1
+      el.innerHTML = '<div class="terms"><div class="term-host"></div><div class="term-list"></div></div>'
+      const host$ = el.querySelector<HTMLElement>('.term-host')!
+      const list$ = el.querySelector<HTMLElement>('.term-list')!
+      const drawList = () => {
+        list$.innerHTML = sessions.map((t) => `<div class="tl-item ${t === active ? 'on' : ''}" data-term="${t.id}" title="${esc(t.project)}"><span>${t.job ? '⟳' : '›_'}</span><span class="tl-n">${t.id}: ${esc(t.title)}</span><button data-term-close="${t.id}" title="Kill terminal">🗑</button></div>`).join('')
+          + '<button class="tl-new" data-term-new title="New terminal (Ctrl+Shift+`)">＋ New</button>'
+      }
+      const write = (t: TermSession, s: string, cls = '') => { const span = document.createElement('span'); if (cls) span.className = cls; span.textContent = s; const follow = t.out.scrollHeight - t.out.scrollTop - t.out.clientHeight < 40; t.out.append(span); if (follow) t.out.scrollTop = t.out.scrollHeight }
+      const focus = (t: TermSession) => { active = t; for (const x of sessions) x.el.hidden = x !== t; drawList(); setTimeout(() => t.input.focus(), 0) }
+      const create = (project = host.currentProject() ?? host.projects()[0]?.name ?? ''): TermSession => {
+        const box = document.createElement('div')
+        box.className = 'term'
+        box.innerHTML = `<div class="term-out" tabindex="0"></div>
+          <div class="term-in"><select class="term-proj" title="Folder">${host.projects().map((p) => `<option ${p.name === project ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+          <span class="term-ps">PS&gt;</span><input class="term-cmd" spellcheck="false" autocomplete="off" placeholder="Type a command and press Enter (runs in the project folder; Ctrl+C stops it)">
+          <button class="sb-btn" data-clear title="Clear">⌫</button></div>`
+        host$.append(box)
+        const t: TermSession = { id: nextId++, project, el: box, out: box.querySelector('.term-out')!, input: box.querySelector('.term-cmd')!, sel: box.querySelector('.term-proj')!, job: null, title: project || 'terminal' }
+        sessions.push(t)
+        write(t, `Terminal ${t.id} — commands run in the selected project folder on this computer (PowerShell on Windows).\n`, 'term-dim')
+        t.input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && t.input.value.trim()) { const c = t.input.value; t.input.value = ''; if (c.trim() === 'cls' || c.trim() === 'clear') { t.out.replaceChildren(); return } void runCmd(t, c) }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); hi = Math.max(0, hi - 1); t.input.value = hist[hi] ?? '' }
+          else if (e.key === 'ArrowDown') { e.preventDefault(); hi = Math.min(hist.length, hi + 1); t.input.value = hist[hi] ?? '' }
+          else if (e.key === 'c' && e.ctrlKey && t.job) { e.preventDefault(); void api(`/api/exec/${t.job}/kill`, {}); write(t, '^C\n', 'term-dim') }
+          else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); t.out.replaceChildren() }
+        })
+        t.sel.addEventListener('change', () => { t.project = t.sel.value; t.title = t.project; drawList() })
+        box.querySelector('[data-clear]')!.addEventListener('click', () => t.out.replaceChildren())
+        box.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('select, button, .term-probs') && !window.getSelection()?.toString()) t.input.focus() })
+        focus(t)
+        return t
+      }
+      const kill = (t: TermSession) => {
+        if (t.job) void api(`/api/exec/${t.job}/kill`, {})
+        t.el.remove()
+        sessions.splice(sessions.indexOf(t), 1)
+        if (!sessions.length) create()
+        else if (active === t) focus(sessions[sessions.length - 1])
+        else drawList()
+      }
+      const runCmd = async (t: TermSession, cmd: string) => {
         hist.push(cmd); localStorage.setItem('aiw.termHist', JSON.stringify(hist.slice(-200))); hi = hist.length
-        write(`\n${project}> ${cmd}\n`, 'term-cmdline')
+        write(t, `\n${t.project}> ${cmd}\n`, 'term-cmdline')
         let all = ''
-        const ranIn = project
+        const ranIn = t.project
+        t.title = `${cmd.split(' ').slice(0, 2).join(' ').slice(0, 24)}`
         try {
-          const r = await fetch(`${apiBase}/api/projects/${enc(project)}/exec`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd }) })
-          if (!r.ok || !r.body) { write(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`, 'bad'); return }
-          job = r.headers.get('X-Job-Id')
+          const r = await fetch(`${apiBase}/api/projects/${enc(ranIn)}/exec`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd }) })
+          if (!r.ok || !r.body) { write(t, ((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`, 'bad'); t.title = ranIn; drawList(); return }
+          t.job = r.headers.get('X-Job-Id'); drawList()
           const reader = r.body.getReader(); const dec = new TextDecoder()
           for (;;) {
             const { value, done } = await reader.read()
@@ -194,10 +249,10 @@ export function registerTerminal(): void {
             const text = dec.decode(value, { stream: true })
             all += text
             const i = text.indexOf('\u0000exit:')
-            if (i >= 0) { write(text.slice(0, i)); const code = text.slice(i + 6).trim(); write(`[exit ${code}]\n`, code === '0' ? 'term-dim' : 'bad') } else write(text)
+            if (i >= 0) { write(t, text.slice(0, i)); const code = text.slice(i + 6).trim(); write(t, `[exit ${code}]\n`, code === '0' ? 'term-dim' : 'bad') } else write(t, text)
           }
-        } catch (e) { write(`\n${(e as Error).message}\n`, 'bad') }
-        job = null
+        } catch (e) { write(t, `\n${(e as Error).message}\n`, 'bad') }
+        t.job = null; t.title = ranIn; drawList()
         // compiler / linter errors → Problems panel, and clickable here
         const root = host.projects().find((p) => p.name === ranIn)?.path ?? ''
         const probs = parseProblems(all.replace(/\u0000exit:.*$/, ''), ranIn, root, `Terminal: ${cmd.slice(0, 60)}`)
@@ -207,28 +262,30 @@ export function registerTerminal(): void {
           box.className = 'term-probs'
           box.innerHTML = `<span class="bad">${probs.length} problem${probs.length === 1 ? '' : 's'} found</span> — click to open: ` + probs.slice(0, 30).map((p, i) => `<button data-prob="${i}" title="${esc(p.message)}">${esc(p.path)}:${p.line}</button>`).join(' ')
           box.addEventListener('click', (e) => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-prob]')?.dataset.prob; if (i !== undefined) { const p = probs[+i]; host.openFile(p.project, p.path, p.line) } })
-          out.append(box); out.scrollTop = out.scrollHeight
+          t.out.append(box); t.out.scrollTop = t.out.scrollHeight
         }
         reg.emit('terminal:done', { project: ranIn, cmd, problems: probs.length })
       }
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && input.value.trim()) { const c = input.value; input.value = ''; if (c.trim() === 'cls' || c.trim() === 'clear') { out.replaceChildren(); return } void runCmd(c) }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); hi = Math.max(0, hi - 1); input.value = hist[hi] ?? '' }
-        else if (e.key === 'ArrowDown') { e.preventDefault(); hi = Math.min(hist.length, hi + 1); input.value = hist[hi] ?? '' }
-        else if (e.key === 'c' && e.ctrlKey && job) { e.preventDefault(); void api(`/api/exec/${job}/kill`, {}); write('^C\n', 'term-dim') }
-        else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); out.replaceChildren() }
+      list$.addEventListener('click', (e) => {
+        const tg = e.target as HTMLElement
+        const c = tg.closest<HTMLElement>('[data-term-close]')?.dataset.termClose
+        if (c) { const t = sessions.find((x) => x.id === +c); if (t && (!t.job || confirm('A command is still running here. Kill it?'))) kill(t); return }
+        if (tg.closest('[data-term-new]')) { create(); return }
+        const id = tg.closest<HTMLElement>('[data-term]')?.dataset.term
+        if (id) { const t = sessions.find((x) => x.id === +id); if (t) focus(t) }
       })
-      sel.addEventListener('change', () => { project = sel.value })
-      el.querySelector('[data-clear]')!.addEventListener('click', () => out.replaceChildren())
-      el.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('select, button') && !window.getSelection()?.toString()) input.focus() })
-      reg.on('route', () => { const p = host.currentProject(); if (p && p !== project && !job) { project = p; sel.value = p } })
+      create()
+      reg.on('route', () => { const p = host.currentProject(); if (active && p && p !== active.project && !active.job && !active.out.querySelector('.term-cmdline')) { active.project = p; active.sel.value = p; active.title = p; drawList() } })
+      reg.on('terminal:new', () => create())
       reg.on('terminal:run', (arg: string | { cmd: string; project?: string }) => {
         const cmd = typeof arg === 'string' ? arg : arg.cmd
-        if (typeof arg !== 'string' && arg.project && !job) { project = arg.project; sel.value = arg.project }
-        input.focus()
-        if (!cmd) return
-        if (job) { notify('A command is still running in the terminal; stop it first (Ctrl+C).', 'warn', { source: 'Terminal' }); return }
-        void runCmd(cmd)
+        const project = typeof arg === 'string' ? undefined : arg.project
+        // a busy terminal is never interrupted: the command gets a new one
+        let t = active && !active.job ? active : null
+        if (!t) t = create(project ?? active?.project)
+        if (project && t.project !== project) { t.project = project; t.sel.value = project; t.title = project }
+        focus(t)
+        if (cmd) void runCmd(t, cmd)
       })
     },
   })
@@ -272,6 +329,7 @@ export function registerPages(): void {
           ${row('Tab size', '', `<select data-pf="tabSize">${[2, 4, 8].map((n) => `<option ${n === p.tabSize ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
           ${row('Word wrap', 'Wrap long lines (Alt+Z).', `<label class="switch sm"><input type="checkbox" data-pf="wordWrap" ${p.wordWrap ? 'checked' : ''}><span></span></label>`)}
           ${row('Line numbers', '', `<label class="switch sm"><input type="checkbox" data-pf="lineNumbers" ${p.lineNumbers ? 'checked' : ''}><span></span></label>`)}
+          ${row('Format on save', 'Run Prettier when saving JS/TS, JSON, CSS, HTML, Markdown and YAML files (Shift+Alt+F formats any time).', `<label class="switch sm"><input type="checkbox" data-pf="formatOnSave" ${p.formatOnSave ? 'checked' : ''}><span></span></label>`)}
           ${row('Auto save', 'Save a second after you stop typing. The previous version is always kept on the server.', `<select data-pf="autoSave"><option value="off" ${p.autoSave === 'off' ? 'selected' : ''}>Off</option><option value="afterDelay" ${p.autoSave === 'afterDelay' ? 'selected' : ''}>After delay</option></select>`)}
           </div>`
       }

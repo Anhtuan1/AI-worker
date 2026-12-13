@@ -19,7 +19,7 @@ import { AgentsTab } from './agents-tab.js'
 import { Shell } from './shell.js'
 import { AgentComposer } from './agent-composer.js'
 import { LoopPage } from './loop-page.js'
-import { FileEditors } from './editor.js'
+import { FileEditors, fileIcon } from './editor.js'
 import { reg, host, syncPlugins, applyTheme, applyPrefs, currentTheme, notify, prefs } from './ext.js'
 import { registerSearch, registerExtensions, registerTerminal, registerPages, registerTasks, registerAI } from './core-views.js'
 import { markdown } from './markdown.js'
@@ -156,6 +156,66 @@ reg.command({ id: 'ai.toTeam', title: 'AI: Give Selection to the Team as a Task'
   const where = s && !s.empty ? `\`${f.path}\` lines ${s.line1}-${s.line2}:\n\`\`\`\n${s.code.slice(0, 6000)}\n\`\`\`` : `\`${f.path}\``
   host.giveTask(f.project, `About ${where}\n\nWhat to do: `)
 } })
+reg.command({ id: 'editor.format', title: 'Format Document (Prettier)', key: 'Shift+Alt+F', run: () => { const f = needFile(); if (f) void files.format(f.project, f.path) } })
+reg.command({ id: 'terminal.new', title: 'Terminal: Create New Terminal', key: 'Ctrl+Shift+`', run: () => { shell.showPanel('shell'); reg.emit('terminal:new') } })
+// Files changed outside the editor (replace across files, plugins): reload the clean ones, warn about edited ones
+reg.on('files:changed', (d: { project: string; paths: string[] }) => {
+  shell.refreshFiles(d.project)
+  const dirty: string[] = []
+  for (const path of d.paths) {
+    for (const ed of [files, sideFiles]) { if (ed.isDirty(d.project, path)) dirty.push(path); else void ed.refreshIfClean(d.project, path) }
+  }
+  if (dirty.length) notify(`${dirty.length} changed file(s) have unsaved edits here and were not reloaded: ${[...new Set(dirty)].slice(0, 3).join(', ')}`, 'warn', { source: 'Editor' })
+})
+
+// ---- Second editor group (split right) ----
+const sideGroup = document.getElementById('side-group')!
+const sideSash = document.querySelector<HTMLElement>('[data-sash="side-group"]')!
+const sideBody = sideGroup.querySelector<HTMLElement>('.sg-body')!
+let side: { project: string; path: string } | null = null
+const drawSide = () => {
+  sideGroup.querySelector('.sg-title')!.innerHTML = side ? `${fileIcon(side.path)} <b>${esc(side.path.split('/').pop()!)}</b> <span class="tdim">${esc(side.project)} › ${esc(side.path)}</span>${sideFiles.isDirty(side.project, side.path) ? ' <span class="sg-dirty">●</span>' : ''}` : ''
+}
+const sideFiles = new FileEditors(sideBody, drawSide)
+async function openSide(project: string, path: string): Promise<void> {
+  if (side && (side.project !== project || side.path !== path) && !sideFiles.close(side.project, side.path)) return
+  sideGroup.hidden = false; sideSash.hidden = false
+  sideGroup.style.width = localStorage.getItem('aiw.sideW') ?? '45%'
+  const pane = await sideFiles.show(project, path)
+  sideBody.querySelectorAll<HTMLElement>(':scope > .tab-pane').forEach((p) => p.classList.toggle('active', p === pane))
+  side = { project, path }
+  drawSide()
+}
+function closeSide(): boolean {
+  if (side && !sideFiles.close(side.project, side.path)) return false
+  side = null; sideGroup.hidden = true; sideSash.hidden = true
+  return true
+}
+sideSash.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); sideSash.setPointerCapture(e.pointerId)
+  const total = sideGroup.parentElement!.getBoundingClientRect()
+  const move = (ev: PointerEvent) => { const w = Math.min(total.width - 240, Math.max(240, total.right - ev.clientX)); sideGroup.style.width = `${w}px` }
+  const up = () => { sideSash.removeEventListener('pointermove', move); sideSash.removeEventListener('pointerup', up); localStorage.setItem('aiw.sideW', sideGroup.style.width) }
+  sideSash.addEventListener('pointermove', move); sideSash.addEventListener('pointerup', up)
+})
+reg.command({ id: 'view.splitRight', title: 'View: Split Editor Right (open a file beside)', key: 'Ctrl+\\', run: async () => {
+  const p = route.project ?? lastProject ?? projectList[0]?.name
+  if (!p) return
+  const cur = fileTab()
+  const openFiles = shell.openTabs().filter((t) => t.project === p && t.tab.startsWith('file:') && t.tab !== route.tab).map((t) => t.tab.slice(5))
+  let all: string[] = []
+  try { all = (await api<{ files: string[] }>(`/api/projects/${encodeURIComponent(p)}/files`)).files } catch { /* offline */ }
+  const items = [
+    ...(cur ? [{ id: cur.path, label: `${fileIcon(cur.path)} ${cur.path.split('/').pop()} (this file again)`, hint: 'same file side by side — save one copy only' }] : []),
+    ...openFiles.map((f) => ({ id: f, label: `${fileIcon(f)} ${f.split('/').pop()}`, hint: `open editor · ${f}` })),
+    ...all.filter((f) => !openFiles.includes(f) && f !== cur?.path).map((f) => ({ id: f, label: `${fileIcon(f)} ${f.split('/').pop()}`, hint: f })),
+  ]
+  const pick = await shell.quickPick(items, `Open a file of ${p} in the right editor group`)
+  if (pick) void openSide(p, pick)
+} })
+reg.command({ id: 'view.closeSide', title: 'View: Close Right Editor Group', run: () => void closeSide() })
+reg.command({ id: 'file.saveSide', title: 'File: Save File in Right Editor Group', run: () => { if (side) void sideFiles.save(FileEditors.key(side.project, side.path)) } })
+reg.command({ id: 'view.swapSide', title: 'View: Move Right Editor File to Main Editor', run: () => { const s0 = side; if (s0 && closeSide()) host.openFile(s0.project, s0.path) } })
 reg.command({ id: 'md.preview', title: 'Markdown: Toggle Preview to the Side', key: 'Ctrl+K V', run: () => {
   const f = needFile(); if (!f) return
   if (!/\.(md|markdown)$/i.test(f.path)) { notify('Preview works for Markdown (.md) files', 'info'); return }

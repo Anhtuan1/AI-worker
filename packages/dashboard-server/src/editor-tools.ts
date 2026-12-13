@@ -31,6 +31,19 @@ export function detectTasks(root: string): ProjectTask[] {
   return out
 }
 
+/** Prettier parser for a file name, or null when Prettier cannot format it. */
+export function parserFor(path: string): string | null {
+  const ext = path.split('.').pop()?.toLowerCase() ?? ''
+  const m: Record<string, string> = { ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript', js: 'babel', jsx: 'babel', mjs: 'babel', cjs: 'babel', json: 'json', webmanifest: 'json', css: 'css', scss: 'scss', less: 'less', html: 'html', htm: 'html', vue: 'vue', md: 'markdown', markdown: 'markdown', yml: 'yaml', yaml: 'yaml', graphql: 'graphql', gql: 'graphql' }
+  return m[ext] ?? null
+}
+/** Keep the file's own style: most statement lines end with ";" → keep semicolons. */
+export function usesSemicolons(code: string): boolean {
+  const lines = code.split('\n').map((l) => l.trim()).filter((l) => l && !/^(\/\/|\*|\/\*|import\b.*from\s*$)/.test(l) && !/[{}([,]$/.test(l))
+  if (!lines.length) return /;\s*$/m.test(code)
+  return lines.filter((l) => l.endsWith(';')).length / lines.length > 0.3
+}
+
 /** Pull the code out of an AI reply (a fenced block if there is one). */
 export function extractCode(reply: string): string {
   const fences = [...reply.matchAll(/```[\w.+-]*[^\n]*\n([\s\S]*?)```/g)]
@@ -48,6 +61,19 @@ export function mountEditorTools(app: Express, projects: () => WorkspaceProject[
   app.get('/api/projects/:name/tasks', (req, res) => {
     if (!safe(req, res)) return
     try { res.json(detectTasks(project(req.params.name).path)) } catch (e) { res.status(400).json({ error: (e as Error).message }) }
+  })
+
+  /** Format code with Prettier (JS/TS, JSON, CSS/SCSS/Less, HTML, Vue, Markdown, YAML, GraphQL). Returns the text; nothing is written. */
+  app.post('/api/format', (req, res) => {
+    if (!safe(req, res)) return
+    run(res, async () => {
+      const { path = '', content = '', tabSize = 2 } = b(req)
+      const parser = parserFor(String(path))
+      if (!parser) throw new Error(`No formatter for ${String(path).split('.').pop()} files (Prettier handles JS/TS, JSON, CSS, HTML, Markdown, YAML)`)
+      const prettier = await import('prettier')
+      const formatted = await prettier.format(String(content), { parser, filepath: String(path), tabWidth: Number(tabSize) || 2, printWidth: 120, singleQuote: (String(content).match(/'/g)?.length ?? 0) >= (String(content).match(/"/g)?.length ?? 0), semi: usesSemicolons(String(content)) })
+      return { content: formatted }
+    })
   })
 
   /** Inline edit: rewrite the selected code (or the whole file) following an instruction. */

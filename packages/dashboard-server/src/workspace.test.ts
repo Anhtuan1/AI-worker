@@ -7,6 +7,8 @@ import type { AddressInfo } from 'net'
 import type { Server } from 'http'
 import { mountWorkspace, inside } from './workspace.js'
 import { mountPlugins } from './plugins.js'
+import { mountEditorTools, usesSemicolons } from './editor-tools.js'
+import { execFileSync } from 'child_process'
 
 describe('workspace + plugins API', () => {
   let dir: string, server: Server, base: string
@@ -36,6 +38,7 @@ describe('workspace + plugins API', () => {
     app.use(express.json())
     const projects = () => [{ name: 'site', path: site }]
     mountWorkspace(app, projects, join(dir, 'history'))
+    mountEditorTools(app, projects)
     mountPlugins(app, projects, { dir: join(dir, 'home', 'plugins'), bundled: cat })
     server = app.listen(0, '127.0.0.1')
     await new Promise((r) => server.once('listening', r))
@@ -92,6 +95,38 @@ describe('workspace + plugins API', () => {
     expect(s.body.files[0].matches[0]).toMatchObject({ line: 1 })
     expect((await get('/api/projects/site/search?q=' + encodeURIComponent('todo:') + '&case=1')).body.total).toBe(0)
     expect((await get('/api/projects/site/files')).body.files).toEqual(expect.arrayContaining(['src/a.ts', 'img.bin']))
+  })
+
+  it('replaces across files: dry run first, keeps line endings and a backup', async () => {
+    writeFileSync(join(dir, 'site', 'src', 'b.ts'), 'let price = 1\r\nprice = price + 1\r\n')
+    const dry = await post('/api/projects/site/replace', { q: 'price', replace: 'cost$1', dry: true })
+    expect(dry.body).toMatchObject({ total: 3, dry: true })
+    expect(readFileSync(join(dir, 'site', 'src', 'b.ts'), 'utf8')).toContain('price') // dry run changed nothing
+    const r = await post('/api/projects/site/replace', { q: 'price', replace: 'cost$1', case: true })
+    expect(r.body.total).toBe(3)
+    expect(readFileSync(join(dir, 'site', 'src', 'b.ts'), 'utf8')).toBe('let cost$1 = 1\r\ncost$1 = cost$1 + 1\r\n') // "$1" literal in text mode, CRLF kept
+    expect(existsSync(join(r.body.backup, 'src', 'b.ts'))).toBe(true)
+    // regex mode with a capture group, limited to one file; node_modules is never touched
+    await post('/api/projects/site/replace', { q: 'cost\\$1 = (\\d)', regex: true, replace: 'total = $1', paths: ['src/b.ts'] })
+    expect(readFileSync(join(dir, 'site', 'src', 'b.ts'), 'utf8')).toContain('let total = 1')
+    await post('/api/projects/site/replace', { q: 'TODO', replace: 'DONE' })
+    expect(readFileSync(join(dir, 'site', 'node_modules', 'x', 'i.js'), 'utf8')).toBe('TODO in deps')
+  })
+
+  it('gives the committed version of a file and formats code', async () => {
+    const site = join(dir, 'site')
+    execFileSync('git', ['init', '-q'], { cwd: site })
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'add', 'src/a.ts'], { cwd: site })
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'x'], { cwd: site })
+    writeFileSync(join(site, 'src', 'a.ts'), 'changed')
+    expect((await get('/api/projects/site/git-base?path=src/a.ts')).body).toEqual({ tracked: true, content: 'const a = 1 // TODO: fix\n' })
+    expect((await get('/api/projects/site/git-base?path=img.bin')).body).toEqual({ tracked: false })
+    expect((await get('/api/projects/site/git-base?path=../secret.txt')).status).toBe(400)
+    const f = await post('/api/format', { path: 'x.ts', content: 'const  a={b:1,c:"d"}' })
+    expect(f.body.content).toBe('const a = { b: 1, c: "d" }\n') // double quotes kept, no semicolons added to a file without them
+    expect((await post('/api/format', { path: 'x.php', content: '<?php' })).status).toBe(400)
+    expect(usesSemicolons('const a = 1;\nconst b = 2;\n')).toBe(true)
+    expect(usesSemicolons('const a = 1\nconst b = 2\n')).toBe(false)
   })
 
   it('runs a command in the project folder', async () => {

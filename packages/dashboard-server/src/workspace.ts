@@ -2,7 +2,7 @@
 // and run shell commands in the project folder (an integrated terminal).
 // Reading works for the owner's signed-in devices too; writing files and running commands only from this computer.
 import type { Express, Request, Response } from 'express'
-import { spawn, type ChildProcess } from 'child_process'
+import { spawn, execFile, type ChildProcess } from 'child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync, copyFileSync } from 'fs'
 import { basename, dirname, join, relative, resolve, sep } from 'path'
 import { DB_PATH } from '@ai-worker/shared'
@@ -191,6 +191,83 @@ export function mountWorkspace(app: Express, projects: () => WorkspaceProject[],
       }
       walk(resolve(root))
       return { files, total, truncated: total >= 2000 || Date.now() > deadline }
+    })
+  })
+
+  /**
+   * Replace across the project, line by line (same matching as search). { dry: true } only counts and previews.
+   * Every changed file is backed up in the file history first. Only files listed in `paths` when given.
+   */
+  app.post('/api/projects/:name/replace', (req, res) => {
+    if (!local(req, res)) return
+    guard(res, () => {
+      const p = project(req.params.name)
+      const root = resolve(p.path)
+      const o = b(req)
+      const text = String(o.q ?? '')
+      if (!text) throw new Error('Nothing to search for')
+      const flags = o.case ? 'g' : 'gi'
+      const src = o.regex ? text : text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const re = new RegExp(o.word ? `\\b${src}\\b` : src, flags)
+      // in plain-text mode "$" in the replacement is literal
+      const by = o.regex ? String(o.replace ?? '') : String(o.replace ?? '').replace(/\$/g, '$$$$')
+      const only = Array.isArray(o.paths) ? new Set((o.paths as unknown[]).map(String)) : null
+      const include = String(o.include ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+      const globRe = include.map((g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '(.*/)?').replace(/\*/g, '[^/]*').replace(/\?/g, '.') + '$', 'i'))
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const changed: Array<{ path: string; count: number; preview: Array<{ line: number; before: string; after: string }> }> = []
+      let total = 0
+      const walk = (dir: string) => {
+        let list
+        try { list = readdirSync(dir, { withFileTypes: true }) } catch { return }
+        for (const e of list) {
+          const full = join(dir, e.name)
+          if (e.isDirectory()) { if (!SKIP_SEARCH.has(e.name) && !(e.name === 'trash' && basename(dir) === '.ai-worker')) walk(full); continue }
+          const rel = relative(root, full).split(sep).join('/')
+          if (only && !only.has(rel)) continue
+          if (globRe.length && !globRe.some((g) => g.test(rel) || g.test(e.name))) continue
+          let buf: Buffer
+          try { if (statSync(full).size > MAX_SEARCH_FILE) continue; buf = readFileSync(full) } catch { continue }
+          if (looksBinary(buf)) continue
+          const parts = buf.toString('utf8').split(/(\r?\n)/) // keep the original line endings
+          let count = 0
+          const preview: Array<{ line: number; before: string; after: string }> = []
+          for (let i = 0; i < parts.length; i += 2) {
+            const line = parts[i]
+            re.lastIndex = 0
+            if (!re.test(line)) continue
+            re.lastIndex = 0
+            const n = (line.match(re) ?? []).length
+            re.lastIndex = 0
+            const after = line.replace(re, by)
+            count += n
+            if (preview.length < 5) preview.push({ line: i / 2 + 1, before: line.slice(0, 200), after: after.slice(0, 200) })
+            parts[i] = after
+          }
+          if (!count) continue
+          total += count
+          changed.push({ path: rel, count, preview })
+          if (!o.dry) {
+            const keep = join(historyDir, p.name, stamp, ...rel.split('/'))
+            mkdirSync(dirname(keep), { recursive: true })
+            copyFileSync(full, keep)
+            writeFileSync(full, parts.join(''), 'utf8')
+          }
+        }
+      }
+      walk(root)
+      return { files: changed, total, dry: !!o.dry, backup: o.dry || !changed.length ? undefined : join(historyDir, p.name, stamp) }
+    })
+  })
+
+  /** The committed (HEAD) version of a file, for change markers in the editor gutter. */
+  app.get('/api/projects/:name/git-base', (req, res) => {
+    if (!safe(req, res)) return
+    let p: WorkspaceProject
+    try { p = project(req.params.name); inside(p.path, q(req, 'path')) } catch (e) { res.status(400).json({ error: (e as Error).message }); return }
+    const rel = q(req, 'path').replace(/\\/g, '/')
+    execFile('git', ['show', `HEAD:./${rel}`], { cwd: p.path, windowsHide: true, maxBuffer: MAX_READ * 2, encoding: 'utf8' }, (err, stdout) => {
+      res.json(err ? { tracked: false } : { tracked: true, content: stdout })
     })
   })
 

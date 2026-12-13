@@ -672,6 +672,8 @@ export class Shell {
       if (k === 'v' && !mod) return void reg.run('md.preview')
       return
     }
+    // keys typed in the right editor group belong to that editor (its own save / AI edit)
+    if ((e.target as HTMLElement).closest('#side-group .cm-editor') && mod && !e.shiftKey && (k === 's' || k === 'i')) return
     const typing = (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], .cm-editor')
     if (mod && !e.shiftKey && !e.altKey && k === 'k' && !(e.target as HTMLElement).closest('input, textarea, select')) { stop(); this.chord = true; return }
     if (mod && e.shiftKey && k === 'p') { stop(); this.openPalette('commands'); return }
@@ -926,7 +928,7 @@ export class Shell {
 /** "Ctrl+Shift+B" style name of a key event (layout-independent letters/digits). */
 function keyCombo(e: KeyboardEvent): string {
   const c = e.code
-  const key = /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : c === 'Backquote' ? '`' : c === 'Comma' ? ',' : c === 'Period' ? '.' : c === 'Slash' ? '/' : e.key.length === 1 ? e.key.toUpperCase() : e.key
+  const key = /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : c === 'Backquote' ? '`' : c === 'Backslash' ? '\\' : c === 'Comma' ? ',' : c === 'Period' ? '.' : c === 'Slash' ? '/' : e.key.length === 1 ? e.key.toUpperCase() : e.key
   return [(e.ctrlKey || e.metaKey) && 'Ctrl', e.shiftKey && 'Shift', e.altKey && 'Alt', key].filter(Boolean).join('+')
 }
 

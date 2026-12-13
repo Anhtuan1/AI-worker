@@ -478,3 +478,53 @@ html[data-theme-type=light] .ai-diff .da { color: #116329; background: #dafbe1; 
 /* Terminal problems */
 .term-probs { margin: 4px 0 8px; font-family: var(--font-ui); font-size: 12px; }
 .term-probs button { background: none; border: 0; color: var(--blue); text-decoration: underline; cursor: pointer; font: 12px var(--font-mono); padding: 0 3px; }
+
+/* ================= Editor groups (split right) ================= */
+#editor-groups { flex: 1; min-height: 0; display: flex; flex-direction: row; overflow: hidden; }
+#editor-groups > #canvas-wrap { flex: 1 1 auto; min-width: 0; }
+#app.panel-max #editor-groups { display: none; }
+#side-group { flex: 0 0 auto; width: 45%; min-width: 240px; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--bg-deep); }
+#side-group[hidden], .sash[hidden] { display: none !important; }
+.sg-head { height: 35px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; background: var(--bg-panel); border-bottom: 1px solid var(--border); font-size: 13px; white-space: nowrap; overflow: hidden; }
+.sg-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sg-dirty { color: var(--text-bright); }
+.sg-acts { display: flex; gap: 2px; }
+.sg-acts button { background: none; border: 0; color: var(--text-dim); cursor: pointer; font-size: 14px; padding: 2px 5px; border-radius: 3px; }
+.sg-acts button:hover { background: var(--bg-hover); color: var(--text-primary); }
+.sg-body { flex: 1; min-height: 0; display: flex; position: relative; }
+.sg-body > .tab-pane { flex: 1; }
+.sash[data-sash="side-group"] { width: 4px; cursor: ew-resize; flex: 0 0 4px; margin: 0 -2px; z-index: 5; }
+.sash[data-sash="side-group"]:hover { background: var(--accent); }
+
+/* ================= Git change markers ================= */
+.cm-git-gutter { width: 4px; }
+.cm-git-gutter .cm-gutterElement { padding: 0 !important; }
+.git-m { width: 3px; height: 100%; margin-left: 1px; }
+.git-add { background: #2ea043; }
+.git-mod { background: #0078d4; }
+.git-del { height: 0; border-left: 4px solid #f85149; border-top: 4px solid transparent; border-bottom: 4px solid transparent; width: 0; margin-top: -4px; }
+
+/* ================= Several terminals ================= */
+.terms { display: flex; flex: 1; min-height: 0; }
+.term-host { flex: 1; min-width: 0; display: flex; }
+.term-host > .term[hidden] { display: none; }
+.term-list { flex: 0 0 170px; border-left: 1px solid var(--border); overflow: auto; padding: 4px 0; font-size: 12px; }
+.tl-item { display: flex; align-items: center; gap: 6px; padding: 3px 8px; cursor: pointer; color: var(--text-secondary); }
+.tl-item:hover { background: var(--bg-hover); }
+.tl-item.on { background: var(--sel-dim); color: var(--text-bright); }
+.tl-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-item button { visibility: hidden; background: none; border: 0; cursor: pointer; font-size: 11px; padding: 0; }
+.tl-item:hover button { visibility: visible; }
+.tl-new { margin: 4px 8px; background: none; border: 1px dashed var(--input-border); color: var(--text-dim); cursor: pointer; font-size: 12px; width: calc(100% - 16px); padding: 3px; border-radius: 3px; }
+.tl-new:hover { color: var(--text-primary); border-color: var(--accent); }
+@media (max-width: 760px) { .term-list { flex-basis: 90px; } }
+
+/* ================= Search & replace ================= */
+.sv-rw { display: flex; gap: 4px; align-items: center; }
+.sv-rw input { flex: 1; min-width: 0; }
+.sv-tog { flex: 0 0 16px; background: none; border: 0; color: var(--text-dim); cursor: pointer; padding: 0; font-size: 11px; }
+.sv-ra { white-space: nowrap; }
+.sv-ra[disabled] { opacity: .5; cursor: default; }
+.sv-rf { margin-left: 4px; padding: 0 4px; border-radius: 3px; color: var(--text-dim); visibility: hidden; }
+.sv-fh:hover .sv-rf { visibility: visible; }
+.sv-rf:hover { background: var(--accent); color: #fff; }

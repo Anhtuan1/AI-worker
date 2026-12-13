@@ -44,6 +44,7 @@
       <main id="editor">
         <div id="editor-tabs" role="tablist"></div>
         <div id="breadcrumbs"></div>
+        <div id="editor-groups">
         <div id="canvas-wrap">
           <div id="canvas-toolbar" hidden></div>
           <section class="tab-pane active" id="tab-home"></section>
@@ -58,6 +59,12 @@
           <section class="tab-pane" id="tab-agents"></section>
           <section class="tab-pane" id="tab-skills"></section>
           <section class="tab-pane" id="tab-settings"></section>
+        </div>
+          <div class="sash v" data-sash="side-group" hidden></div>
+          <section id="side-group" hidden aria-label="Second editor group">
+            <div class="sg-head"><span class="sg-title"></span><span class="sg-acts"><button data-cmd="file.saveSide" title="Save (Ctrl+S in this editor)">💾</button><button data-cmd="view.swapSide" title="Open this file in the main editor">⇆</button><button data-cmd="view.closeSide" title="Close the second editor group">×</button></span></div>
+            <div class="sg-body"></div>
+          </section>
         </div>
         <div class="sash h" data-sash="panel"></div>
         <section id="panel" aria-label="Panel">

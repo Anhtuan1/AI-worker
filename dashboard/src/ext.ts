@@ -87,8 +87,8 @@ export const currentTheme = () => localStorage.getItem('aiw.theme') ?? 'dark-mod
 export const isLightTheme = () => document.documentElement.dataset.themeType === 'light'
 
 // ---------- preferences (editor / workbench), kept in this browser ----------
-export interface Prefs { fontSize: number; tabSize: number; wordWrap: boolean; autoSave: 'off' | 'afterDelay'; lineNumbers: boolean; uiScale: number; confirmClose: boolean }
-const PREF_DEFAULTS: Prefs = { fontSize: 13, tabSize: 2, wordWrap: false, autoSave: 'off', lineNumbers: true, uiScale: 100, confirmClose: true }
+export interface Prefs { fontSize: number; tabSize: number; wordWrap: boolean; autoSave: 'off' | 'afterDelay'; lineNumbers: boolean; uiScale: number; confirmClose: boolean; formatOnSave: boolean }
+const PREF_DEFAULTS: Prefs = { fontSize: 13, tabSize: 2, wordWrap: false, autoSave: 'off', lineNumbers: true, uiScale: 100, confirmClose: true, formatOnSave: false }
 export function prefs(): Prefs { try { return { ...PREF_DEFAULTS, ...JSON.parse(localStorage.getItem('aiw.prefs') ?? '{}') } } catch { return { ...PREF_DEFAULTS } } }
 export function setPrefs(p: Partial<Prefs>): void { localStorage.setItem('aiw.prefs', JSON.stringify({ ...prefs(), ...p })); applyPrefs(); reg.emit('prefs', prefs()) }
 export function applyPrefs(): void { document.documentElement.style.zoom = String(prefs().uiScale / 100) }
