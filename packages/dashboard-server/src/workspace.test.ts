@@ -122,6 +122,15 @@ describe('workspace + plugins API', () => {
     expect((await get('/api/projects/site/git-base?path=src/a.ts')).body).toEqual({ tracked: true, content: 'const a = 1 // TODO: fix\n' })
     expect((await get('/api/projects/site/git-base?path=img.bin')).body).toEqual({ tracked: false })
     expect((await get('/api/projects/site/git-base?path=../secret.txt')).status).toBe(400)
+    // timeline: the commit plus the version the editor keeps on save
+    await post('/api/projects/site/file', { path: 'src/a.ts', content: 'saved again', force: true })
+    const tl = (await get('/api/projects/site/timeline?path=src/a.ts')).body.entries
+    expect(tl.map((x: any) => x.kind).sort()).toEqual(['git', 'local'])
+    const local = tl.find((x: any) => x.kind === 'local')
+    expect((await get(`/api/projects/site/version?path=src/a.ts&ref=${encodeURIComponent(local.ref)}`)).body.content).toBe('changed')
+    expect((await get('/api/projects/site/version?path=src/a.ts&ref=HEAD')).body.content).toBe('const a = 1 // TODO: fix\n')
+    expect((await get('/api/projects/site/version?path=src/a.ts&ref=HEAD;rm')).status).toBe(400)
+    expect((await get('/api/projects/site/version?path=src/a.ts&ref=local:..%2F..')).status).toBe(400)
     const f = await post('/api/format', { path: 'x.ts', content: 'const  a={b:1,c:"d"}' })
     expect(f.body.content).toBe('const a = { b: 1, c: "d" }\n') // double quotes kept, no semicolons added to a file without them
     expect((await post('/api/format', { path: 'x.php', content: '<?php' })).status).toBe(400)

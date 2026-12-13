@@ -23,6 +23,7 @@ import { FileEditors, fileIcon } from './editor.js'
 import { reg, host, syncPlugins, applyTheme, applyPrefs, currentTheme, notify, prefs } from './ext.js'
 import { registerSearch, registerExtensions, registerTerminal, registerPages, registerTasks, registerAI } from './core-views.js'
 import { markdown } from './markdown.js'
+import { registerDiff, compareWithVersion, openCompare } from './diff.js'
 import { apiBase, api, esc, type ControlProject, type QueueItem, type Settings } from './api.js'
 import { colorOf } from './agent-style.js'
 import type { AgentId, PendingQuestion, PipelineState, TeamNotification, IntegrationStatus, ApprovalRequest } from '../../packages/shared/src/types.js'
@@ -112,7 +113,7 @@ const setAlwaysOn = async (on: boolean) => {
 // The workbench (VS Code-like shell) around every view
 // Core features register themselves like plugins do (search, extensions, terminal, preferences, shortcuts)
 applyTheme(currentTheme()); applyPrefs()
-registerSearch(); registerExtensions(); registerTerminal(); registerPages(); registerTasks(); registerAI()
+registerSearch(); registerExtensions(); registerTerminal(); registerPages(); registerTasks(); registerAI(); registerDiff()
 const canvasWrap = document.getElementById('canvas-wrap')!
 const files = new FileEditors(canvasWrap, () => { shell.renderTabs(); shell.renderStatus(); if (route.tab.startsWith('file:')) shell.render() })
 const fileTab = () => route.tab.startsWith('file:') && route.project ? { project: route.project, path: route.tab.slice(5) } : null
@@ -155,6 +156,15 @@ reg.command({ id: 'ai.toTeam', title: 'AI: Give Selection to the Team as a Task'
   const s = files.selection(f.project, f.path, false)
   const where = s && !s.empty ? `\`${f.path}\` lines ${s.line1}-${s.line2}:\n\`\`\`\n${s.code.slice(0, 6000)}\n\`\`\`` : `\`${f.path}\``
   host.giveTask(f.project, `About ${where}\n\nWhat to do: `)
+} })
+reg.command({ id: 'file.compareHead', title: 'File: Compare with HEAD (last commit)', run: () => { const f = needFile(); if (f) void compareWithVersion(f.project, f.path, 'HEAD', 'HEAD (last commit)') } })
+reg.command({ id: 'file.compareSaved', title: 'File: Compare Unsaved Changes with Saved File', run: async () => {
+  const f = needFile(); if (!f) return
+  const buf = files.selection(f.project, f.path)?.code ?? ''
+  try {
+    const disk = await api<{ content: string }>(`/api/projects/${encodeURIComponent(f.project)}/file?path=${encodeURIComponent(f.path)}`)
+    openCompare({ project: f.project, path: f.path, left: { label: 'Saved file (on disk)', content: disk.content }, right: { label: 'Your unsaved edits', content: buf } })
+  } catch (e) { notify((e as Error).message, 'error') }
 } })
 reg.command({ id: 'editor.format', title: 'Format Document (Prettier)', key: 'Shift+Alt+F', run: () => { const f = needFile(); if (f) void files.format(f.project, f.path) } })
 reg.command({ id: 'terminal.new', title: 'Terminal: Create New Terminal', key: 'Ctrl+Shift+`', run: () => { shell.showPanel('shell'); reg.emit('terminal:new') } })
@@ -288,7 +298,11 @@ async function go(project: string | null, tab: Tab, fromUrl = false): Promise<vo
   if (location.hash !== hash) { if (fromUrl || !location.hash) history.replaceState(null, '', hash); else history.pushState(null, '', hash) }
   appEl.dataset.tab = tab.startsWith('file:') ? 'file' : tab.startsWith('ext:') ? 'ext' : tab
   let pane: HTMLElement | null = null
-  if (tab.startsWith('file:')) pane = await files.show(route.project!, tab.slice(5))
+  if (tab.startsWith('file:')) {
+    const rec = JSON.parse(localStorage.getItem('aiw.recentFiles') ?? '[]') as Array<{ project: string; path: string; at: number }>
+    localStorage.setItem('aiw.recentFiles', JSON.stringify([{ project: route.project!, path: tab.slice(5), at: Date.now() }, ...rec.filter((r) => r.project !== route.project || r.path !== tab.slice(5))].slice(0, 15)))
+    pane = await files.show(route.project!, tab.slice(5))
+  }
   else if (tab.startsWith('ext:')) pane = extPane(tab.slice(4))
   if (route.tab !== tab) return // the user moved on while the file loaded
   canvasWrap.querySelectorAll<HTMLElement>(':scope > .tab-pane').forEach((el) => el.classList.toggle('active', pane ? el === pane : el.id === `tab-${tab}`))

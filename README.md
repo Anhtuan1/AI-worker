@@ -228,6 +228,9 @@ Writing files and running commands work only from this computer. A signed-in pho
   - `$1` works in regex mode only.
 - **Terminals**: open as many as you need with ＋ New. A task started while a terminal is busy opens a new one instead of interrupting it.
 - **Format on save**: turn it on in Preferences.
+- **Timeline**: under Explorer, every git commit of the open file plus the versions kept before each save or replace. Click one to compare it with the file now, and **↶ Restore** it if you want it back.
+- **Compare**: side-by-side view that hides unchanged lines. Open it from the command palette (*Compare with HEAD*, *Compare Unsaved Changes with Saved File*) or from a run's delivered file (**⇆ Compare in editor**).
+- **Welcome**: the home page shows start actions, recently opened files and the keys worth knowing.
 
 #### Extensions (plugins)
 

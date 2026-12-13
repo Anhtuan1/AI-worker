@@ -528,3 +528,41 @@ html[data-theme-type=light] .ai-diff .da { color: #116329; background: #dafbe1; 
 .sv-rf { margin-left: 4px; padding: 0 4px; border-radius: 3px; color: var(--text-dim); visibility: hidden; }
 .sv-fh:hover .sv-rf { visibility: visible; }
 .sv-rf:hover { background: var(--accent); color: #fff; }
+
+/* ================= Compare editor ================= */
+.cmp { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; }
+.cmp-h { display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.cmp-acts { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.cmp-labels { display: grid; grid-template-columns: 1fr 1fr; font-size: 12px; color: var(--text-dim); padding: 3px 14px; border-bottom: 1px solid var(--border); }
+.cmp-labels span:last-child { text-align: right; }
+.cmp-same { padding: 6px 14px; }
+.cmp-body { flex: 1; min-height: 0; overflow: auto; }
+.cmp-body .cm-mergeView { height: 100%; }
+.cmp-body .cm-mergeViewEditors { min-height: 100%; }
+.cmp-body .cm-changedLine { background: #9bb95533 !important; }
+.cmp-body .cm-mergeView .cm-editor:first-child .cm-changedLine, .cmp-body .cm-deletedChunk { background: #ff000022 !important; }
+.cmp-body .cm-changedText { background: #9bb95566 !important; }
+.cmp-body .cm-collapsedLines { background: var(--bg-card); color: var(--text-dim); }
+
+/* ================= Timeline ================= */
+.sb-toggle { width: 100%; text-align: left; background: none; border: 0; cursor: pointer; font: inherit; }
+.timeline .ti { font-size: 11px; width: 14px; text-align: center; }
+
+/* ================= Welcome (home) ================= */
+.welcome { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 28px; margin: 6px 0 22px; padding: 16px 18px; background: var(--bg-card); border: 1px solid var(--card-border); border-radius: 6px; }
+.wl-col h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: var(--text-bright); display: flex; align-items: center; gap: 8px; }
+.wl-act, .wl-rec { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; color: var(--blue); font: 13px var(--font-ui); text-align: left; padding: 3px 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-act:hover, .wl-rec:hover { text-decoration: underline; }
+.wl-act kbd { margin-left: auto; }
+.wl-ic { width: 18px; text-align: center; }
+.wl-rec { color: var(--text-primary); }
+.wl-rec b { font-weight: 500; color: var(--blue); }
+.wl-key { color: var(--text-secondary); padding: 3px 0; font-size: 12.5px; }
+.wl-key kbd { margin: 0 6px 0 0; }
+.wl-clear { background: none; border: 0; color: var(--text-dim); font-size: 11px; cursor: pointer; font-weight: 400; }
+.home-sub { font-size: 14px; font-weight: 600; margin: 0 0 10px; color: var(--text-bright); }
+
+/* Results: open / compare in the editor */
+.rs-edit { display: inline-flex; gap: 6px; margin: 0 8px; }
+.rs-edit button { background: var(--input-bg); border: 1px solid var(--input-border); color: var(--text-primary); font: 12px var(--font-ui); padding: 2px 8px; border-radius: 3px; cursor: pointer; }
+.rs-edit button:hover { border-color: var(--accent); }

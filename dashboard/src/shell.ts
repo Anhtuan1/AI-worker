@@ -6,6 +6,7 @@
 import { api, esc, type ControlProject, type QueueItem, type RunInfo } from './api.js'
 import { reg, notify, applyTheme, currentTheme, prefs, setPrefs, allToolProblems, type CommandDef } from './ext.js'
 import { fileIcon } from './editor.js'
+import { compareWithVersion } from './diff.js'
 
 export interface Route { project: string | null; tab: string }
 
@@ -73,6 +74,8 @@ export class Shell {
   private sideViews = new Map<string, HTMLElement>()
   private panelViews = new Map<string, HTMLElement>()
   private chord = false
+  private timeline: { key: string; entries: Array<{ kind: 'git' | 'local'; ref: string; label: string; author?: string; time: number }> | null } = { key: '', entries: null }
+  private timelineOpen = localStorage.getItem('aiw.timelineOpen') !== '0'
   private $ = (id: string) => document.getElementById(id)!
 
   constructor(private deps: ShellDeps) {
@@ -87,7 +90,7 @@ export class Shell {
     this.render()
     reg.onChange(() => this.render())
     reg.on('toast', (t) => this.toast(t))
-    reg.on('fileSaved', () => this.renderTabs())
+    reg.on('fileSaved', () => { this.timeline.key = ''; this.renderTabs(); if (this.layout.activity === 'explorer') this.renderSidebar() })
     let cur = 0
     reg.on('cursor', () => { cancelAnimationFrame(cur); cur = requestAnimationFrame(() => this.renderStatus()) })
     reg.on('doc:changed', () => { if (this.layout.sidebar && this.layout.activity === 'explorer') this.renderSidebar() })
@@ -235,7 +238,16 @@ export class Shell {
     const syms = f ? this.deps.symbols(r.project!, f) : []
     const KIND: Record<string, string> = { class: '◆', interface: '◇', enum: '▤', trait: '◇', type: 'T', fn: 'ƒ', method: 'ƒ', sel: '#', '@': '@' }
     const outline = f ? `<div class="sb-section outline"><div class="sb-sec-head">OUTLINE <span class="sb-count">${syms.length}</span><span class="tdim">${esc(f.split('/').pop()!)}</span></div>${syms.map((x) => `<button class="tree-row" style="--lvl:${x.depth + 1}" data-goto-line="${esc(r.project!)}|${esc(f)}|${x.line}" title="Line ${x.line}"><span class="tw"></span><span class="ti sym-${esc(x.kind.replace('@', 'at'))}">${KIND[x.kind] ?? '¶'}</span><span class="tl">${esc(x.name)}</span><span class="tdim">${x.line}</span></button>`).join('') || '<div class="sb-empty">No symbols found.</div>'}</div>` : ''
-    return `<div class="sb-section"><div class="sb-sec-head">OPEN EDITORS <span class="sb-count">${this.tabs.length}</span></div>${openEd}</div>${outline}
+    let timeline = ''
+    if (f) {
+      const key = `${r.project}|${f}`
+      if (this.timeline.key !== key) { this.timeline = { key, entries: null }; void this.loadTimeline(r.project!, f, key) }
+      const ents = this.timeline.entries
+      timeline = `<div class="sb-section timeline"><button class="sb-sec-head sb-toggle" data-tl-toggle>${this.timelineOpen ? '▾' : '▸'} TIMELINE ${ents ? `<span class="sb-count">${ents.length}</span>` : ''}</button>${!this.timelineOpen ? '' : ents === null ? '<div class="sb-empty">Loading…</div>' : ents.length
+        ? ents.map((x) => `<button class="tree-row" style="--lvl:1" data-tl="${esc(x.ref)}" data-tl-label="${esc(x.kind === 'git' ? `${x.ref} · ${x.label}` : `Saved ${time(x.time)}`)}" title="${esc(x.kind === 'git' ? `${x.ref} — ${x.author ?? ''}: ${x.label}` : 'Version kept before an edit or replace')}  (click to compare with the file now)"><span class="tw"></span><span class="ti">${x.kind === 'git' ? '◉' : '💾'}</span><span class="tl">${esc(x.label)}</span><span class="tdim">${time(x.time)}</span></button>`).join('')
+        : '<div class="sb-empty">No history yet (not committed, never saved here).</div>'}</div>`
+    }
+    return `<div class="sb-section"><div class="sb-sec-head">OPEN EDITORS <span class="sb-count">${this.tabs.length}</span></div>${openEd}</div>${outline}${timeline}
       <div class="sb-section"><div class="sb-sec-head">PROJECTS <span class="sb-count">${this.projects.length}</span></div>
       ${proj || '<div class="sb-empty">No project yet.</div>'}
       <button class="tree-row sb-add" style="--lvl:1" data-cmd="new-project"><span class="tw"></span><span class="ti">＋</span><span class="tl">New project…</span></button></div>`
@@ -251,6 +263,13 @@ export class Shell {
       return `<button class="tree-row ${cur === e.path ? 'sel' : ''}" style="--lvl:${lvl}" data-file="${esc(key)}" data-ctx-file="${esc(key)}" title="${esc(e.path)} · ${fmtSize(e.size)}"><span class="tw">${this.deps.isDirty(project, e.path) ? '●' : ''}</span><span class="ti">${fileIcon(e.name)}</span><span class="tl">${esc(e.name)}</span></button>`
     }).join('')
   }
+  private async loadTimeline(project: string, path: string, key: string): Promise<void> {
+    try {
+      const r = await api<{ entries: Array<{ kind: 'git' | 'local'; ref: string; label: string; author?: string; time: number }> }>(`/api/projects/${encodeURIComponent(project)}/timeline?path=${encodeURIComponent(path)}`)
+      if (this.timeline.key === key) { this.timeline.entries = r.entries; if (this.layout.activity === 'explorer') this.renderSidebar() }
+    } catch { if (this.timeline.key === key) this.timeline.entries = [] }
+  }
+
   private async loadDir(project: string, dir: string): Promise<void> {
     try {
       const r = await api<{ entries: Entry[] }>(`/api/projects/${encodeURIComponent(project)}/tree?dir=${encodeURIComponent(dir)}`)
@@ -546,6 +565,9 @@ export class Shell {
       }
       const file = d('data-file')
       if (file) { const i = file.indexOf('|'); this.deps.openFile(file.slice(0, i), file.slice(i + 1)); this.closeDrawersOnPhone(); return }
+      if (t.closest('[data-tl-toggle]')) { this.timelineOpen = !this.timelineOpen; localStorage.setItem('aiw.timelineOpen', this.timelineOpen ? '1' : '0'); this.renderSidebar(); return }
+      const tl = d('data-tl')
+      if (tl && this.route.project && this.route.tab.startsWith('file:')) { void compareWithVersion(this.route.project, this.route.tab.slice(5), tl, t.closest<HTMLElement>('[data-tl]')!.dataset.tlLabel ?? tl); return }
       const gl = d('data-goto-line')
       if (gl) { const [p, path, line] = gl.split('|'); this.deps.openFile(p, path, Number(line)); return }
       const rv = d('data-reveal')

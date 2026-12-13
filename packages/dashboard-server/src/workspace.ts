@@ -271,6 +271,52 @@ export function mountWorkspace(app: Express, projects: () => WorkspaceProject[],
     })
   })
 
+  /** A file's timeline: its git commits and the versions kept by the editor (file history), newest first. */
+  app.get('/api/projects/:name/timeline', (req, res) => {
+    if (!safe(req, res)) return
+    let p: WorkspaceProject
+    try { p = project(req.params.name); inside(p.path, q(req, 'path')) } catch (e) { res.status(400).json({ error: (e as Error).message }); return }
+    const rel = q(req, 'path').replace(/\\/g, '/')
+    const entries: Array<{ kind: 'git' | 'local'; ref: string; label: string; author?: string; time: number }> = []
+    // versions saved by the editor / replace: <history>/<project>/<stamp>/<path>
+    const hist = join(historyDir, p.name)
+    if (existsSync(hist)) {
+      for (const stamp of readdirSync(hist)) {
+        if (!existsSync(join(hist, stamp, ...rel.split('/')))) continue
+        const iso = stamp.replace(/^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, '$1:$2:$3.$4Z')
+        const time = Date.parse(iso)
+        entries.push({ kind: 'local', ref: `local:${stamp}`, label: 'Saved version (before an edit)', time: Number.isNaN(time) ? 0 : time })
+      }
+    }
+    execFile('git', ['log', '-n', '40', '--pretty=format:%h%x1f%an%x1f%at%x1f%s', '--', rel], { cwd: p.path, windowsHide: true, encoding: 'utf8' }, (err, stdout) => {
+      if (!err) for (const l of stdout.split('\n').filter(Boolean)) {
+        const [hash, author, at, subject] = l.split('\x1f')
+        entries.push({ kind: 'git', ref: hash, label: subject, author, time: Number(at) * 1000 })
+      }
+      entries.sort((a, c) => c.time - a.time)
+      res.json({ entries: entries.slice(0, 80) })
+    })
+  })
+
+  /** One version of a file: a git commit (ref = hash or HEAD) or a kept version (ref = local:<stamp>). */
+  app.get('/api/projects/:name/version', (req, res) => {
+    if (!safe(req, res)) return
+    let p: WorkspaceProject
+    try { p = project(req.params.name); inside(p.path, q(req, 'path')) } catch (e) { res.status(400).json({ error: (e as Error).message }); return }
+    const rel = q(req, 'path').replace(/\\/g, '/')
+    const ref = q(req, 'ref')
+    if (ref.startsWith('local:')) {
+      const stamp = ref.slice(6)
+      if (!/^[\w.-]+$/.test(stamp)) { res.status(400).json({ error: 'Bad version' }); return }
+      try { res.json({ content: readFileSync(join(historyDir, p.name, stamp, ...rel.split('/')), 'utf8') }) } catch { res.status(404).json({ error: 'That version is gone' }) }
+      return
+    }
+    if (!/^[0-9a-f]{4,40}$|^HEAD(~\d+)?$/i.test(ref)) { res.status(400).json({ error: 'Bad version' }); return }
+    execFile('git', ['show', `${ref}:./${rel}`], { cwd: p.path, windowsHide: true, maxBuffer: MAX_READ * 2, encoding: 'utf8' }, (err, stdout) => {
+      if (err) res.status(404).json({ error: 'The file is not in that commit' }); else res.json({ content: stdout })
+    })
+  })
+
   // ---------- terminal: run a command in the project folder, output streamed back ----------
   const jobs = new Map<string, ChildProcess>()
   app.post('/api/projects/:name/exec', (req, res) => {

@@ -1,6 +1,8 @@
 // "Results" tab: run list → verdict, checks, agent reports, delivered files (diff, preview, apply).
 import { api, esc, runBadge, type RunDetail, type RunInfo } from './api.js'
 import { markdown, diffLines } from './markdown.js'
+import { openCompare } from './diff.js'
+import { host } from './ext.js'
 
 const FILE_STATE = { new: 'new', changed: 'fixes', same: 'applied', locked: 'cannot apply' }
 /** Files the Apply button copies: not what is already there, nor the agents' reports and tests. */
@@ -14,6 +16,7 @@ export class Results {
   private run: RunDetail | null = null
   private view = 'summary' // 'summary' | 'steps/…' | 'deliverables/…'
   private mode: Mode = 'diff'
+  private viewing: { path: string; content: string; current: string | null; truncated: boolean } | null = null
   private token = 0
   /** Project workspace: only this project's runs */
   private only: string | null = null
@@ -122,7 +125,9 @@ export class Results {
     modes.push(['code', 'Content'])
     if (isHtml || isMd) modes.push(['preview', 'Preview'])
     const mode: Mode = modes.some(([m]) => m === this.mode) ? this.mode : isMd || isHtml ? 'preview' : 'code'
-    el().innerHTML = `<div class="rs-modes">${modes.map(([m, label]) => `<button data-mode="${m}" class="${m === mode ? 'active' : ''}">${label}</button>`).join('')}${f.truncated ? '<span class="wb-note">Long file, showing the beginning only</span>' : ''}</div><div class="rs-content"></div>`
+    this.viewing = { path: view.replace(/^deliverables\//, ''), content: f.content, current: f.current, truncated: f.truncated }
+    el().innerHTML = `<div class="rs-modes">${modes.map(([m, label]) => `<button data-mode="${m}" class="${m === mode ? 'active' : ''}">${label}</button>`).join('')}
+      <span class="rs-edit">${f.current !== null && !f.truncated ? '<button data-compare title="Side-by-side compare in the editor">⇆ Compare in editor</button>' : ''}${f.current !== null ? '<button data-open-editor title="Open the project file in the code editor">✎ Open project file</button>' : ''}</span>${f.truncated ? '<span class="wb-note">Long file, showing the beginning only</span>' : ''}</div><div class="rs-content"></div>`
     const box = el().querySelector<HTMLElement>('.rs-content')!
     if (mode === 'preview' && isMd) { box.innerHTML = `<div class="md">${markdown(f.content)}</div>`; return }
     if (mode === 'preview') {
@@ -152,6 +157,11 @@ export class Results {
     if (run) { void this.open(run.dataset.project!, run.dataset.run!); return }
     const nav = t.closest<HTMLElement>('[data-view]')
     if (nav) { this.view = nav.dataset.view!; this.renderDetail(); void this.renderView(); return }
+    if (t.closest('[data-open-editor]') && this.viewing && this.run) { host.openFile(this.run.project, this.viewing.path); return }
+    if (t.closest('[data-compare]') && this.viewing && this.run && this.viewing.current !== null) {
+      openCompare({ project: this.run.project, path: this.viewing.path, left: { label: 'Project file now', content: this.viewing.current }, right: { label: `Delivered by run ${this.run.id}`, content: this.viewing.content } })
+      return
+    }
     const mode = t.closest<HTMLElement>('[data-mode]')
     if (mode) { this.mode = mode.dataset.mode as Mode; void this.renderView(); return }
     if (t.closest('[data-apply]')) void this.apply()
