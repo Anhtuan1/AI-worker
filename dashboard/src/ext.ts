@@ -105,6 +105,50 @@ export const host = {
   queue: (): unknown[] => [],
   showSidebar: (_id: string) => {},
   showPanel: (_id: string) => {},
+  quickPick: (_items: Array<{ id: string; label: string; hint?: string }>, _placeholder?: string): Promise<string | null> => Promise.resolve(null),
+  /** Open the New task form of a project with this text filled in */
+  giveTask: (_project: string, _text: string) => {},
+}
+
+// ---------- problems reported by tools (compiler / linter output in the terminal, plugins) ----------
+export interface ToolProblem { project: string; path: string; line: number; col: number; message: string; severity: 'error' | 'warning'; source: string }
+export const toolProblems = new Map<string, ToolProblem[]>() // key: source (e.g. "terminal: npx tsc --noEmit")
+export function setProblems(source: string, list: ToolProblem[]): void {
+  if (list.length) toolProblems.set(source, list.slice(0, 500)); else toolProblems.delete(source)
+  reg.emit('problems'); reg.changed()
+}
+export const allToolProblems = (): ToolProblem[] => [...toolProblems.values()].flat()
+
+/** Find file:line problems in tool output (tsc, eslint, php -l, python, gcc-style). Paths become project-relative. */
+export function parseProblems(output: string, project: string, root: string, source: string): ToolProblem[] {
+  const out: ToolProblem[] = []
+  const norm = (f: string) => {
+    let p = f.trim().replace(/\\/g, '/')
+    const r = root.replace(/\\/g, '/').replace(/\/$/, '')
+    if (p.toLowerCase().startsWith(r.toLowerCase() + '/')) p = p.slice(r.length + 1)
+    return p.replace(/^\.\//, '')
+  }
+  const seen = new Set<string>()
+  const add = (f: string, line: number, col: number, message: string, sev?: string) => {
+    const path = norm(f)
+    if (!path || /^(https?|node):/.test(path) || path.includes('node_modules/')) return
+    const k = `${path}:${line}:${message}`
+    if (seen.has(k)) return
+    seen.add(k)
+    out.push({ project, path, line, col: col || 1, message: message.trim().slice(0, 400), severity: /warn/i.test(sev ?? '') ? 'warning' : 'error', source })
+  }
+  for (const raw of output.split(/\r?\n/)) {
+    const l = raw.replace(/\u001b\[[0-9;]*m/g, '')
+    let m = /^(.+?\.\w+)\((\d+),(\d+)\):\s*(error|warning)\s+(.*)$/.exec(l) // tsc
+    if (m) { add(m[1], +m[2], +m[3], m[5], m[4]); continue }
+    m = /(?:PHP )?(?:Parse|Fatal) error:\s*(.*?) in (.+?) on line (\d+)/.exec(l) // php -l
+    if (m) { add(m[2], +m[3], 1, m[1]); continue }
+    m = /^\s*File "(.+?)", line (\d+)/.exec(l) // python traceback
+    if (m) { add(m[1], +m[2], 1, 'Python error (see terminal)'); continue }
+    m = /^(.+?\.(?:ts|tsx|js|mjs|cjs|jsx|php|py|css|scss|vue|html|go|rs|c|cpp|h|java|kt|rb)):(\d+):(\d+):?\s*(?:(error|warning)\b:?)?\s*(.+)$/.exec(l) // file:line:col: msg
+    if (m) { add(m[1], +m[2], +m[3], m[5], m[4]); continue }
+  }
+  return out
 }
 
 const loaded = new Map<string, { dispose: Array<() => void>; deactivate?: () => void }>()
@@ -150,7 +194,8 @@ function apiFor(p: PluginInfo, dispose: Array<() => void>) {
       get: <T = unknown>(k: string, d?: T): T => { try { const v = localStorage.getItem(`aiw.p.${p.id}.${k}`); return v === null ? d as T : JSON.parse(v) } catch { return d as T } },
       set: (k: string, v: unknown) => localStorage.setItem(`aiw.p.${p.id}.${k}`, JSON.stringify(v)),
     },
-    ui: { esc },
+    ui: { esc, quickPick: (items: Array<{ id: string; label: string; hint?: string }>, placeholder?: string) => host.quickPick(items, placeholder) },
+    problems: { set: (list: Array<Omit<ToolProblem, 'source'>>) => setProblems(`plugin:${p.id}`, list.map((x) => ({ ...x, source: p.name }))), clear: () => setProblems(`plugin:${p.id}`, []) },
   }
 }
 export type PluginApi = ReturnType<typeof apiFor>

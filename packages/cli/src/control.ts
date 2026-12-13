@@ -228,8 +228,13 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
     async ask(project, prompt, tier = 'reasoning') {
       const models = readCompany(conf(project))?.models as Record<string, string> | undefined
       const model = models?.[tier] || models?.reasoning || 'claude-cli/sonnet'
-      const agent = new TradeAgent({ id: 'editor-ai', name: 'Editor AI', emoji: '✨', role: 'Edits code in the editor', model, provider: providerOf(model), tools: [], color: '#888', maxRetries: 1 })
-      return agent.complete([{ role: 'user', content: prompt }])
+      const call = (m: string) => new TradeAgent({ id: 'editor-ai', name: 'Editor AI', emoji: '✨', role: 'Edits code in the editor', model: m, provider: providerOf(m), tools: [], color: '#888', maxRetries: 1 }).complete([{ role: 'user', content: prompt }])
+      try { return await call(model) } catch (e) {
+        // The project's model needs an API key that is not set: fall back to the Claude CLI login (owner's default)
+        const cli = tier === 'fast' ? 'claude-cli/haiku' : 'claude-cli/sonnet'
+        if (model.startsWith('claude-cli/') || !/api ?key|authToken|authentication|401|unauthori[sz]ed/i.test((e as Error).message)) throw e
+        return call(cli)
+      }
     },
     autostart: () => autostartState(),
     setAutostart: (on, port) => setAutostart(on, port),

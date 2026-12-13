@@ -160,6 +160,10 @@ Shortcuts:
 | `Ctrl+Shift+P` / `F1` | Commands |
 | `Ctrl+P` | Go to file (type `>` for commands) |
 | `Ctrl+Shift+F` | Search in files |
+| `Ctrl+I` | Edit the selection with AI (shows a diff: accept or reject) |
+| `Ctrl+Alt+E` | Explain the selection with AI (AI panel) |
+| `Ctrl+Shift+B` | Run a task (npm/pnpm scripts, composer, make, `.ai-worker/tasks.json`) |
+| `Ctrl+K V` | Markdown preview to the side |
 | `Ctrl+Shift+X` | Extensions |
 | `Ctrl+Shift+G` | Source Control (Git extension) |
 | `` Ctrl+` `` | Terminal |
@@ -200,6 +204,20 @@ Layout:
 - **Preferences** (⚙ → Preferences): theme, zoom, font size, tab size, word wrap, line numbers, auto save.
 
 Writing files and running commands work only from this computer. A signed-in phone can read but not change anything.
+
+#### AI in the editor, tasks, problems
+
+- **Ctrl+I** asks the project's AI to rewrite the selected code, or to write new code at the cursor.
+  - The change shows as a diff. **Accept** puts it in the editor; it is not saved until you press Ctrl+S, and Ctrl+Z undoes it.
+  - If the project's model needs an API key that is not set, it falls back to the Claude CLI login.
+- **Ctrl+Alt+E** explains the selection, or the whole file, in the **AI** panel. Ask follow-up questions there.
+- **🤖** in the breadcrumbs gives the selection to the AI team as a task.
+- **Run Task** (`Ctrl+Shift+B`) lists the project's scripts and runs the chosen one in the terminal. Add your own in `.ai-worker/tasks.json`:
+  ```json
+  {"tasks": [{"label": "Lint PHP", "command": "php -l index.php"}]}
+  ```
+- **Problems**: errors printed in the terminal go to the Problems panel, with a link to the file and line. Recognised formats: tsc, `file:line:col` (eslint, gcc, …), PHP and Python.
+- **Outline**: functions, classes and headings of the open file, under Explorer.
 
 #### Extensions (plugins)
 

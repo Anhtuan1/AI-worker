@@ -21,7 +21,8 @@ import { AgentComposer } from './agent-composer.js'
 import { LoopPage } from './loop-page.js'
 import { FileEditors } from './editor.js'
 import { reg, host, syncPlugins, applyTheme, applyPrefs, currentTheme, notify, prefs } from './ext.js'
-import { registerSearch, registerExtensions, registerTerminal, registerPages } from './core-views.js'
+import { registerSearch, registerExtensions, registerTerminal, registerPages, registerTasks, registerAI } from './core-views.js'
+import { markdown } from './markdown.js'
 import { apiBase, api, esc, type ControlProject, type QueueItem, type Settings } from './api.js'
 import { colorOf } from './agent-style.js'
 import type { AgentId, PendingQuestion, PipelineState, TeamNotification, IntegrationStatus, ApprovalRequest } from '../../packages/shared/src/types.js'
@@ -111,7 +112,7 @@ const setAlwaysOn = async (on: boolean) => {
 // The workbench (VS Code-like shell) around every view
 // Core features register themselves like plugins do (search, extensions, terminal, preferences, shortcuts)
 applyTheme(currentTheme()); applyPrefs()
-registerSearch(); registerExtensions(); registerTerminal(); registerPages()
+registerSearch(); registerExtensions(); registerTerminal(); registerPages(); registerTasks(); registerAI()
 const canvasWrap = document.getElementById('canvas-wrap')!
 const files = new FileEditors(canvasWrap, () => { shell.renderTabs(); shell.renderStatus(); if (route.tab.startsWith('file:')) shell.render() })
 const fileTab = () => route.tab.startsWith('file:') && route.project ? { project: route.project, path: route.tab.slice(5) } : null
@@ -127,6 +128,7 @@ const shell = new Shell({
   saveActive: () => { const f = fileTab(); if (f) void files.save(FileEditors.key(f.project, f.path)) },
   saveAll: () => void files.saveAll(),
   revertActive: () => { const f = fileTab(); if (f && (!files.isDirty(f.project, f.path) || confirm('Discard your changes to this file?'))) void files.revert(FileEditors.key(f.project, f.path)) },
+  symbols: (p, path) => files.symbols(p, path),
   forgetFile: (p, path) => { files.forget(p, path); for (const t of shell.openTabs()) if (t.project === p && (t.tab === `file:${path}` || t.tab.startsWith(`file:${path}/`))) shell.closeTab(`${p}|${t.tab}`, true) },
 })
 // What plugins can reach
@@ -137,6 +139,28 @@ host.projects = () => projectList.map((p) => ({ name: p.name, path: p.path }))
 host.queue = () => queue
 host.showSidebar = (id) => shell.showActivity(id, false)
 host.showPanel = (id) => shell.showPanel(id)
+host.quickPick = (items, placeholder) => shell.quickPick(items, placeholder)
+host.giveTask = (p, text) => giveTask(p, projectList.find((x) => x.name === p)?.defaultTrade ?? 'software', text)
+// AI in the editor
+const needFile = () => { const f = fileTab(); if (!f) notify('Open a file first', 'warn', { source: 'AI' }); return f }
+reg.command({ id: 'ai.edit', title: 'AI: Edit Selection with AI (inline)', key: 'Ctrl+I', run: () => { const f = needFile(); if (f) files.aiEdit(f.project, f.path) } })
+reg.command({ id: 'ai.explain', title: 'AI: Explain Selection (or File)', key: 'Ctrl+Alt+E', run: () => {
+  const f = needFile(); if (!f) return
+  const s = files.selection(f.project, f.path); if (!s) return
+  shell.showPanel('ai')
+  reg.emit('ai:explain', { project: f.project, path: f.path, code: s.code, line1: s.line1, line2: s.line2 })
+} })
+reg.command({ id: 'ai.toTeam', title: 'AI: Give Selection to the Team as a Task', run: () => {
+  const f = needFile(); if (!f) return
+  const s = files.selection(f.project, f.path, false)
+  const where = s && !s.empty ? `\`${f.path}\` lines ${s.line1}-${s.line2}:\n\`\`\`\n${s.code.slice(0, 6000)}\n\`\`\`` : `\`${f.path}\``
+  host.giveTask(f.project, `About ${where}\n\nWhat to do: `)
+} })
+reg.command({ id: 'md.preview', title: 'Markdown: Toggle Preview to the Side', key: 'Ctrl+K V', run: () => {
+  const f = needFile(); if (!f) return
+  if (!/\.(md|markdown)$/i.test(f.path)) { notify('Preview works for Markdown (.md) files', 'info'); return }
+  files.togglePreview(f.project, f.path, markdown)
+} })
 // Plugin editor views get a pane each, created on first open
 const extPanes = new Map<string, HTMLElement>()
 function extPane(id: string): HTMLElement {

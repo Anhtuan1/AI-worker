@@ -77,8 +77,12 @@ Everything a plugin registers is removed automatically when it is disabled or un
 | `storage.get(key, default)`, `storage.set(key, value)` | Kept in this browser. |
 | `navigate(project, tab)` | Open a view. |
 | `ui.esc(text)` | Escape text for HTML. |
+| `ui.quickPick(items, placeholder)` | Let the user pick from a list; resolves with the item `id`, or `null`. |
+| `problems.set([{project, path, line, col, message, severity}])`, `problems.clear()` | Show your findings in the Problems panel; each one opens the file at its line. |
 
-Built-in events: `route`, `queueFinished`, `fileSaved`, `theme`, `prefs`, `plugins`, `toast`, `panel:show`, `terminal:done`.
+Built-in events: `route`, `queueFinished`, `fileSaved`, `doc:changed`, `problems`, `theme`, `prefs`, `plugins`, `toast`, `panel:show`, `terminal:done`.
+
+A command's `key` (for example `Ctrl+Alt+H`) works as a shortcut.
 
 The dashboard's CSS classes work in your views: `sv`, `sb-section`, `sb-sec-head`, `sb-empty`, `sb-btn`, `sb-btn primary`, `tree-row`, `tdim`, `wb-empty`, `md`.
 

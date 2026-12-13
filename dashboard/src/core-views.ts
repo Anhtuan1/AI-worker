@@ -3,7 +3,7 @@
 // Keyboard Shortcuts, Preferences and Extension details (editor).
 import { api, apiBase, esc } from './api.js'
 import { markdown } from './markdown.js'
-import { reg, host, notify, plugins, syncPlugins, applyTheme, currentTheme, prefs, setPrefs, type PluginInfo, type Prefs } from './ext.js'
+import { reg, host, notify, plugins, syncPlugins, applyTheme, currentTheme, prefs, setPrefs, parseProblems, setProblems, type PluginInfo, type Prefs } from './ext.js'
 
 const SVG = {
   search: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
@@ -181,6 +181,8 @@ export function registerTerminal(): void {
       const runCmd = async (cmd: string) => {
         hist.push(cmd); localStorage.setItem('aiw.termHist', JSON.stringify(hist.slice(-200))); hi = hist.length
         write(`\n${project}> ${cmd}\n`, 'term-cmdline')
+        let all = ''
+        const ranIn = project
         try {
           const r = await fetch(`${apiBase}/api/projects/${enc(project)}/exec`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd }) })
           if (!r.ok || !r.body) { write(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`, 'bad'); return }
@@ -190,12 +192,24 @@ export function registerTerminal(): void {
             const { value, done } = await reader.read()
             if (done) break
             const text = dec.decode(value, { stream: true })
+            all += text
             const i = text.indexOf('\u0000exit:')
             if (i >= 0) { write(text.slice(0, i)); const code = text.slice(i + 6).trim(); write(`[exit ${code}]\n`, code === '0' ? 'term-dim' : 'bad') } else write(text)
           }
         } catch (e) { write(`\n${(e as Error).message}\n`, 'bad') }
         job = null
-        reg.emit('terminal:done', { project, cmd })
+        // compiler / linter errors → Problems panel, and clickable here
+        const root = host.projects().find((p) => p.name === ranIn)?.path ?? ''
+        const probs = parseProblems(all.replace(/\u0000exit:.*$/, ''), ranIn, root, `Terminal: ${cmd.slice(0, 60)}`)
+        setProblems(`terminal:${ranIn}:${cmd}`, probs)
+        if (probs.length) {
+          const box = document.createElement('div')
+          box.className = 'term-probs'
+          box.innerHTML = `<span class="bad">${probs.length} problem${probs.length === 1 ? '' : 's'} found</span> — click to open: ` + probs.slice(0, 30).map((p, i) => `<button data-prob="${i}" title="${esc(p.message)}">${esc(p.path)}:${p.line}</button>`).join(' ')
+          box.addEventListener('click', (e) => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-prob]')?.dataset.prob; if (i !== undefined) { const p = probs[+i]; host.openFile(p.project, p.path, p.line) } })
+          out.append(box); out.scrollTop = out.scrollHeight
+        }
+        reg.emit('terminal:done', { project: ranIn, cmd, problems: probs.length })
       }
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && input.value.trim()) { const c = input.value; input.value = ''; if (c.trim() === 'cls' || c.trim() === 'clear') { out.replaceChildren(); return } void runCmd(c) }
@@ -208,7 +222,14 @@ export function registerTerminal(): void {
       el.querySelector('[data-clear]')!.addEventListener('click', () => out.replaceChildren())
       el.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('select, button') && !window.getSelection()?.toString()) input.focus() })
       reg.on('route', () => { const p = host.currentProject(); if (p && p !== project && !job) { project = p; sel.value = p } })
-      reg.on('terminal:run', (cmd: string) => { input.focus(); if (cmd) void runCmd(cmd) })
+      reg.on('terminal:run', (arg: string | { cmd: string; project?: string }) => {
+        const cmd = typeof arg === 'string' ? arg : arg.cmd
+        if (typeof arg !== 'string' && arg.project && !job) { project = arg.project; sel.value = arg.project }
+        input.focus()
+        if (!cmd) return
+        if (job) { notify('A command is still running in the terminal; stop it first (Ctrl+C).', 'warn', { source: 'Terminal' }); return }
+        void runCmd(cmd)
+      })
     },
   })
 }
@@ -263,6 +284,68 @@ export function registerPages(): void {
         setPrefs({ [k]: v } as Partial<Prefs>)
       })
       reg.on('theme', draw)
+      draw()
+    },
+  })
+}
+
+// ================= Tasks (npm / composer / make / .ai-worker/tasks.json) =================
+export function registerTasks(): void {
+  const recent: string[] = JSON.parse(localStorage.getItem('aiw.recentTasks') ?? '[]')
+  const run = async () => {
+    const project = host.currentProject() ?? host.projects()[0]?.name
+    if (!project) { notify('Open a project first', 'warn'); return }
+    let tasks: Array<{ id: string; label: string; command: string; group: string; detail?: string }> = []
+    try { tasks = await api(`/api/projects/${enc(project)}/tasks`) } catch (e) { notify((e as Error).message, 'error', { source: 'Tasks' }); return }
+    if (!tasks.length) { notify(`No tasks found in ${project}. Add package.json scripts, or .ai-worker/tasks.json: {"tasks":[{"label":"Lint","command":"php -l index.php"}]}`, 'info', { source: 'Tasks' }); return }
+    tasks.sort((a, b) => (recent.indexOf(b.id) + 1 || -1) - (recent.indexOf(a.id) + 1 || -1) || 0)
+    const id = await host.quickPick(tasks.map((t) => ({ id: t.id, label: `${recent.includes(t.id) ? '↻ ' : ''}${t.label}`, hint: `${t.group}${t.detail ? ` · ${t.detail.slice(0, 70)}` : ''}` })), `Run a task in ${project}`)
+    const t = tasks.find((x) => x.id === id)
+    if (!t) return
+    localStorage.setItem('aiw.recentTasks', JSON.stringify([t.id, ...recent.filter((r) => r !== t.id)].slice(0, 10)))
+    host.showPanel('shell')
+    setTimeout(() => reg.emit('terminal:run', { cmd: t.command, project }), 60)
+  }
+  reg.command({ id: 'tasks.run', title: 'Tasks: Run Task…', key: 'Ctrl+Shift+B', run: () => void run() })
+  reg.command({ id: 'tasks.configure', title: 'Tasks: Configure Project Tasks (.ai-worker/tasks.json)', run: async () => {
+    const project = host.currentProject(); if (!project) return
+    try { await api(`/api/projects/${enc(project)}/file?path=.ai-worker%2Ftasks.json`) }
+    catch { await api(`/api/projects/${enc(project)}/file`, { path: '.ai-worker/tasks.json', content: JSON.stringify({ tasks: [{ label: 'Example: list files', command: 'Get-ChildItem', group: 'Project' }] }, null, 2) + '\n' }).catch(() => {}) }
+    host.openFile(project, '.ai-worker/tasks.json')
+  } })
+}
+
+// ================= AI panel: explain code, ask follow-ups =================
+export function registerAI(): void {
+  const log: Array<{ q: string; ctx: string; a?: string; err?: string }> = []
+  let last: { project: string; path: string; code: string } | null = null
+  reg.panel({
+    id: 'ai', title: 'AI',
+    render(el) {
+      el.innerHTML = '<div class="aip"><div class="aip-log"></div><div class="aip-in"><input placeholder="Ask about the code you selected (Enter)…" spellcheck="false"><button class="sb-btn" data-clear title="Clear">⌫</button></div></div>'
+      const logEl = el.querySelector<HTMLElement>('.aip-log')!
+      const input = el.querySelector<HTMLInputElement>('input')!
+      const draw = () => {
+        logEl.innerHTML = log.length ? log.map((x) => `<div class="aip-q">💬 ${esc(x.q)} <span class="tdim">${esc(x.ctx)}</span></div><div class="aip-a md">${x.err ? `<span class="bad">${esc(x.err)}</span>` : x.a ? markdown(x.a) : '<span class="tdim"><span class="spin"></span> Thinking…</span>'}</div>`).join('')
+          : '<div class="sb-empty">Select code in the editor and run <b>AI: Explain Selection</b> (Ctrl+Alt+E), or press <b>Ctrl+I</b> to have the AI change it.</div>'
+        logEl.scrollTop = logEl.scrollHeight
+      }
+      const ask = async (q: string, project: string, path: string, code: string, ctx: string) => {
+        last = { project, path, code }
+        const item: { q: string; ctx: string; a?: string; err?: string } = { q, ctx }
+        log.push(item); draw()
+        try { item.a = (await api<{ text: string }>(`/api/projects/${enc(project)}/ai/explain`, { path, code, question: q })).text } catch (e) { item.err = (e as Error).message }
+        draw()
+      }
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || !input.value.trim()) return
+        const q = input.value.trim(); input.value = ''
+        if (!last) { notify('Select some code in the editor first', 'warn', { source: 'AI' }); return }
+        void ask(q, last.project, last.path, last.code, `${last.path}`)
+      })
+      el.querySelector('[data-clear]')!.addEventListener('click', () => { log.length = 0; draw() })
+      reg.on('ai:explain', (d: { project: string; path: string; code: string; line1: number; line2: number; question?: string }) =>
+        void ask(d.question || 'Explain this code.', d.project, d.path, d.code, `${d.path}:${d.line1}${d.line2 !== d.line1 ? `-${d.line2}` : ''}`))
       draw()
     },
   })

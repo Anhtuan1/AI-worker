@@ -17,6 +17,7 @@ import { markdown as mdLang } from '@codemirror/lang-markdown'
 import { php } from '@codemirror/lang-php'
 import { python } from '@codemirror/lang-python'
 import { api, apiBase, esc } from './api.js'
+import { diffLines } from './markdown.js'
 import { notify, prefs, reg, isLightTheme } from './ext.js'
 
 interface Open { key: string; project: string; path: string; pane: HTMLElement; view?: EditorView; mtime?: number; saved: string; dirty: boolean; kind: 'text' | 'image' | 'binary' | 'large'; timer?: number }
@@ -47,6 +48,7 @@ export class FileEditors {
   private tabs = new Compartment()
   private gutter = new Compartment()
   private look = new Compartment()
+  private symTimer = 0
 
   constructor(private container: HTMLElement, private onState: () => void) {
     reg.on('prefs', () => this.applyPrefs())
@@ -67,6 +69,7 @@ export class FileEditors {
       rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(),
       keymap.of([
         { key: 'Mod-s', preventDefault: true, run: () => { void this.save(o.key); return true } },
+        { key: 'Mod-i', preventDefault: true, run: () => { this.aiEdit(o.project, o.path); return true } },
         indentWithTab, ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, ...lintKeymap,
       ]),
       this.look.of(isLightTheme() ? [] : oneDark),
@@ -75,7 +78,9 @@ export class FileEditors {
       this.tabs.of([EditorState.tabSize.of(p.tabSize), indentUnit.of(' '.repeat(p.tabSize))]),
       langFor(o.path),
       EditorView.updateListener.of((u) => {
+        if (u.selectionSet && !u.docChanged) reg.emit('cursor')
         if (!u.docChanged) return
+        clearTimeout(this.symTimer); this.symTimer = window.setTimeout(() => reg.emit('doc:changed', { project: o.project, path: o.path }), 600)
         const dirty = u.state.doc.toString() !== o.saved
         if (dirty !== o.dirty) { o.dirty = dirty; this.onState() }
         if (dirty && prefs().autoSave === 'afterDelay') { clearTimeout(o.timer); o.timer = window.setTimeout(() => void this.save(o.key), 1200) }
@@ -184,6 +189,124 @@ export class FileEditors {
     for (const o of [...this.open.values()]) if (o.project === project && (o.path === path || o.path.startsWith(path + '/'))) { o.view?.destroy(); o.pane.remove(); this.open.delete(o.key) }
     this.onState()
   }
+  /** The selected text (or, with nothing selected, the whole file) and where it is. */
+  selection(project: string, path: string, wholeIfEmpty = true): { code: string; from: number; to: number; line1: number; line2: number; empty: boolean } | null {
+    const v = this.open.get(FileEditors.key(project, path))?.view
+    if (!v) return null
+    const s = v.state.selection.main
+    const empty = s.empty
+    const from = empty && wholeIfEmpty ? 0 : s.from, to = empty && wholeIfEmpty ? v.state.doc.length : s.to
+    return { code: v.state.sliceDoc(from, to), from, to, line1: v.state.doc.lineAt(from).number, line2: v.state.doc.lineAt(to).number, empty }
+  }
+
+  /** Functions, classes, headings… of a file, found by simple patterns (no language server). */
+  symbols(project: string, path: string): Array<{ name: string; kind: string; line: number; depth: number }> {
+    const v = this.open.get(FileEditors.key(project, path))?.view
+    if (!v) return []
+    const ext = path.split('.').pop()?.toLowerCase() ?? ''
+    const out: Array<{ name: string; kind: string; line: number; depth: number }> = []
+    const doc = v.state.doc
+    const skip = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'else', 'new', 'await', 'typeof', 'super'])
+    for (let i = 1; i <= doc.lines && out.length < 400; i++) {
+      const l = doc.line(i).text
+      const indent = (/^\s*/.exec(l)?.[0].length ?? 0)
+      let m: RegExpExecArray | null
+      if (ext === 'md' || ext === 'markdown') {
+        if ((m = /^(#{1,6})\s+(.+)/.exec(l))) out.push({ name: m[2].trim(), kind: 'H' + m[1].length, line: i, depth: m[1].length - 1 })
+      } else if (ext === 'py') {
+        if ((m = /^(\s*)(def|class)\s+(\w+)/.exec(l))) out.push({ name: m[3], kind: m[2] === 'class' ? 'class' : 'fn', line: i, depth: Math.floor(m[1].length / 4) })
+      } else if (ext === 'css' || ext === 'scss' || ext === 'less') {
+        if ((m = /^([^\s{}@/][^{]*?)\s*\{/.exec(l))) out.push({ name: m[1].slice(0, 80), kind: 'sel', line: i, depth: 0 })
+        else if ((m = /^(@media[^{]*)\{/.exec(l))) out.push({ name: m[1].trim(), kind: '@', line: i, depth: 0 })
+      } else {
+        if ((m = /^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+|final\s+)?(class|interface|enum|trait)\s+(\w+)/.exec(l))) out.push({ name: m[2], kind: m[1] === 'class' ? 'class' : m[1], line: i, depth: indent ? 1 : 0 })
+        else if ((m = /^\s*(?:export\s+)?(?:default\s+)?(?:public\s+|private\s+|protected\s+|static\s+)*(?:async\s+)?function\s*\*?\s*(\w+)/.exec(l))) out.push({ name: m[1], kind: 'fn', line: i, depth: indent ? 1 : 0 })
+        else if ((m = /^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=]+)?=>/.exec(l))) out.push({ name: m[1], kind: 'fn', line: i, depth: indent ? 1 : 0 })
+        else if ((m = /^\s*(?:export\s+)?type\s+(\w+)\s*=/.exec(l))) out.push({ name: m[1], kind: 'type', line: i, depth: 0 })
+        else if (indent > 0 && indent <= 4 && (m = /^\s+(?:public\s+|private\s+|protected\s+|static\s+|readonly\s+|async\s+|get\s+|set\s+)*(\w+)\s*(?:<[^>]*>)?\([^)]*\)?\s*(?::\s*[^{=]+)?\{\s*$/.exec(l)) && !skip.has(m[1])) out.push({ name: m[1], kind: 'method', line: i, depth: 1 })
+      }
+    }
+    return out
+  }
+
+  /** Markdown files: show a live preview next to the code. */
+  togglePreview(project: string, path: string, render: (src: string) => string): boolean {
+    const o = this.open.get(FileEditors.key(project, path))
+    if (!o?.view) return false
+    let pv = o.pane.querySelector<HTMLElement>('.md-preview')
+    if (pv) { pv.remove(); o.pane.classList.remove('split'); return false }
+    pv = document.createElement('div')
+    pv.className = 'md-preview md'
+    o.pane.append(pv)
+    o.pane.classList.add('split')
+    const draw = () => { if (pv!.isConnected && o.view) pv!.innerHTML = render(o.view.state.doc.toString()) }
+    draw()
+    let t = 0
+    o.view.dom.addEventListener('keyup', () => { clearTimeout(t); t = window.setTimeout(draw, 250) })
+    return true
+  }
+
+  /** Ctrl+I: ask the AI to rewrite the selection (or write code at the cursor), then accept or reject the change. */
+  aiEdit(project: string, path: string): void {
+    const o = this.open.get(FileEditors.key(project, path))
+    const v = o?.view
+    if (!o || !v) return
+    o.pane.querySelector('.ai-box')?.remove()
+    const sel = v.state.selection.main
+    const from = sel.from, to = sel.to
+    const original = v.state.sliceDoc(from, to)
+    const box = document.createElement('div')
+    box.className = 'ai-box'
+    const coords = v.coordsAtPos(from)
+    const paneTop = o.pane.getBoundingClientRect().top
+    box.style.top = `${Math.max(6, Math.min((coords?.top ?? paneTop + 40) - paneTop + 22, o.pane.clientHeight - 160))}px`
+    box.innerHTML = `<div class="ai-row"><span class="ai-ic">✨</span><input class="ai-in" placeholder="${sel.empty ? 'Describe the code to insert here' : `Edit the ${v.state.doc.lineAt(to).number - v.state.doc.lineAt(from).number + 1} selected line(s): what should change?`}" spellcheck="false">
+      <button class="sb-btn primary ai-go">Generate</button><button class="sb-btn ai-x" title="Close (Esc)">×</button></div><div class="ai-out"></div>`
+    o.pane.append(box)
+    const input = box.querySelector<HTMLInputElement>('.ai-in')!
+    const outEl = box.querySelector<HTMLElement>('.ai-out')!
+    let result: string | null = null
+    let busy = false
+    const close = () => { box.remove(); v.focus() }
+    const accept = () => {
+      if (result === null) return
+      if (v.state.sliceDoc(from, to) !== original) { notify('The code changed while the AI was working; nothing was replaced.', 'warn', { source: 'AI' }); return }
+      v.dispatch({ changes: { from, to, insert: result }, selection: { anchor: from, head: from + result.length } })
+      notify('AI change applied — review it and save (Ctrl+S). Ctrl+Z undoes it.', 'info', { source: 'AI' })
+      close()
+    }
+    const go = async () => {
+      const instruction = input.value.trim()
+      if (!instruction || busy) return
+      busy = true; result = null
+      outEl.innerHTML = '<div class="ai-wait"><span class="spin"></span> Thinking… (uses the project\'s AI)</div>'
+      try {
+        const r = await api<{ code: string }>(`/api/projects/${encodeURIComponent(project)}/ai/edit`, {
+          path, code: original, instruction,
+          before: v.state.sliceDoc(Math.max(0, from - 3000), from), after: v.state.sliceDoc(to, Math.min(v.state.doc.length, to + 2000)),
+        })
+        result = r.code
+        const d = diffLines(original, result)
+        const lines = d ? d.filter((x, i, a) => x.t !== ' ' || a.slice(Math.max(0, i - 2), i + 3).some((y) => y.t !== ' ')) : result.split('\n').map((s) => ({ t: '+' as const, s }))
+        outEl.innerHTML = `<pre class="ai-diff">${lines.map((x) => `<span class="${x.t === '+' ? 'da' : x.t === '-' ? 'dd' : ''}">${x.t === ' ' ? ' ' : x.t} ${esc(x.s)}</span>`).join('\n') || '(no change)'}</pre>
+          <div class="ai-acts"><button class="sb-btn primary ai-ok">Accept <kbd>Ctrl+Enter</kbd></button><button class="sb-btn ai-no">Reject <kbd>Esc</kbd></button><span class="tdim">Edit the request above and press Enter to try again.</span></div>`
+        outEl.querySelector('.ai-ok')!.addEventListener('click', accept)
+        outEl.querySelector('.ai-no')!.addEventListener('click', close)
+      } catch (e) { outEl.innerHTML = `<div class="bad">${esc((e as Error).message)}</div>` }
+      busy = false
+      input.focus()
+    }
+    box.querySelector('.ai-go')!.addEventListener('click', () => void go())
+    box.querySelector('.ai-x')!.addEventListener('click', close)
+    box.addEventListener('keydown', (e) => {
+      e.stopPropagation()
+      if (e.key === 'Escape') { e.preventDefault(); close() }
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); accept() }
+      else if (e.key === 'Enter' && (e.target as HTMLElement) === input) { e.preventDefault(); void go() }
+    })
+    input.focus()
+  }
+
   cursorInfo(project: string, path: string): string {
     const v = this.open.get(FileEditors.key(project, path))?.view
     if (!v) return ''

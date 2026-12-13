@@ -4,7 +4,7 @@
 // extensions and plugin views) · editor (tabs: views, files, plugin editors; breadcrumbs) · panel (agents, output,
 // problems, queue, terminal, plugin panels) · agent panel · status bar · command palette · notifications.
 import { api, esc, type ControlProject, type QueueItem, type RunInfo } from './api.js'
-import { reg, notify, applyTheme, currentTheme, prefs, setPrefs, type CommandDef } from './ext.js'
+import { reg, notify, applyTheme, currentTheme, prefs, setPrefs, allToolProblems, type CommandDef } from './ext.js'
 import { fileIcon } from './editor.js'
 
 export interface Route { project: string | null; tab: string }
@@ -46,6 +46,7 @@ export interface ShellDeps {
   saveAll(): void
   revertActive(): void
   forgetFile(project: string, path: string): void
+  symbols(project: string, path: string): Array<{ name: string; kind: string; line: number; depth: number }>
 }
 interface PaletteItem { id: string; label: string; hint?: string; key?: string; run: () => void; preview?: () => void }
 
@@ -63,7 +64,10 @@ export class Shell {
   private fileOpen = new Set<string>()
   private layout: Layout
   private paletteSel = 0
-  private paletteMode: 'commands' | 'goto' | 'theme' | 'files' = 'commands'
+  private paletteMode: 'commands' | 'goto' | 'theme' | 'files' | 'pick' = 'commands'
+  private pickItems: PaletteItem[] = []
+  private pickDone: ((v: string | null) => void) | null = null
+  private pickPlaceholder = ''
   private paletteThemeBefore = ''
   private quickFiles = new Map<string, string[]>()
   private sideViews = new Map<string, HTMLElement>()
@@ -84,6 +88,10 @@ export class Shell {
     reg.onChange(() => this.render())
     reg.on('toast', (t) => this.toast(t))
     reg.on('fileSaved', () => this.renderTabs())
+    let cur = 0
+    reg.on('cursor', () => { cancelAnimationFrame(cur); cur = requestAnimationFrame(() => this.renderStatus()) })
+    reg.on('doc:changed', () => { if (this.layout.sidebar && this.layout.activity === 'explorer') this.renderSidebar() })
+    reg.on('problems', () => { this.renderProblems(); this.renderPanelTabs(); this.renderStatus() })
   }
 
   // ---------- state from main ----------
@@ -223,7 +231,11 @@ export class Shell {
       return `<div class="tree-node"><button class="tree-row ${r.project === p.name ? 'cur' : ''}" style="--lvl:1" data-expand="${esc(p.name)}"><span class="tw">${open ? '▾' : '▸'}</span><span class="ti">📁</span><span class="tl">${esc(p.name)}</span>${p.autopilot?.enabled ? '<i class="tree-badge ok" title="Always-on">∞</i>' : ''}${run ? '<i class="tree-dot run" title="Running"></i>' : wait ? '<i class="tree-dot warn" title="Waiting for you"></i>' : ''}</button>${open ? files + kids : ''}</div>`
     }).join('')
     const openEd = this.tabs.map((t) => `<button class="tree-row ${same(t, r) ? 'sel' : ''}" style="--lvl:1" data-tab-open="${esc(tkey(t))}"><span class="tw">${this.isTabDirty(t) ? '●' : ''}</span><span class="ti">${this.tabIcon(t)}</span><span class="tl">${esc(this.tabLabel(t))}</span><span class="tdim">${esc(t.project ?? '')}</span></button>`).join('')
-    return `<div class="sb-section"><div class="sb-sec-head">OPEN EDITORS <span class="sb-count">${this.tabs.length}</span></div>${openEd}</div>
+    const f = r.tab.startsWith('file:') && r.project ? r.tab.slice(5) : ''
+    const syms = f ? this.deps.symbols(r.project!, f) : []
+    const KIND: Record<string, string> = { class: '◆', interface: '◇', enum: '▤', trait: '◇', type: 'T', fn: 'ƒ', method: 'ƒ', sel: '#', '@': '@' }
+    const outline = f ? `<div class="sb-section outline"><div class="sb-sec-head">OUTLINE <span class="sb-count">${syms.length}</span><span class="tdim">${esc(f.split('/').pop()!)}</span></div>${syms.map((x) => `<button class="tree-row" style="--lvl:${x.depth + 1}" data-goto-line="${esc(r.project!)}|${esc(f)}|${x.line}" title="Line ${x.line}"><span class="tw"></span><span class="ti sym-${esc(x.kind.replace('@', 'at'))}">${KIND[x.kind] ?? '¶'}</span><span class="tl">${esc(x.name)}</span><span class="tdim">${x.line}</span></button>`).join('') || '<div class="sb-empty">No symbols found.</div>'}</div>` : ''
+    return `<div class="sb-section"><div class="sb-sec-head">OPEN EDITORS <span class="sb-count">${this.tabs.length}</span></div>${openEd}</div>${outline}
       <div class="sb-section"><div class="sb-sec-head">PROJECTS <span class="sb-count">${this.projects.length}</span></div>
       ${proj || '<div class="sb-empty">No project yet.</div>'}
       <button class="tree-row sb-add" style="--lvl:1" data-cmd="new-project"><span class="tw"></span><span class="ti">＋</span><span class="tl">New project…</span></button></div>`
@@ -336,7 +348,7 @@ export class Shell {
     if (r.tab.startsWith('file:') && r.project) {
       const parts = r.tab.slice(5).split('/')
       this.$('breadcrumbs').innerHTML = `${lead}<button data-expand-only="${esc(r.project)}">📁 ${esc(r.project)}</button>${parts.map((p, i) => `<i>›</i>${i === parts.length - 1 ? `<span>${fileIcon(p)} ${esc(p)}</span>` : `<button data-reveal="${esc(r.project!)}|${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`}`).join('')}
-        <span class="bc-acts"><button class="bc-quick" data-cmd="file.save" title="Save (Ctrl+S)">💾</button><button class="bc-quick" data-cmd="file.revert" title="Revert file">↶</button><button class="bc-quick" data-cmd="file.reveal" title="Reveal in explorer">◎</button><button class="bc-quick" data-cmd="file.copyPath" title="Copy path">⧉</button></span>`
+        <span class="bc-acts"><button class="bc-quick ai" data-cmd="ai.edit" title="Edit with AI (Ctrl+I)">✨</button><button class="bc-quick" data-cmd="ai.explain" title="Explain the selection or file (Ctrl+Alt+E)">💡</button><button class="bc-quick" data-cmd="ai.toTeam" title="Give the selection to the AI team as a task">🤖</button>${/\.(md|markdown)$/i.test(r.tab) ? '<button class="bc-quick" data-cmd="md.preview" title="Toggle Markdown preview (Ctrl+K V)">👁</button>' : ''}<button class="bc-quick" data-cmd="file.save" title="Save (Ctrl+S)">💾</button><button class="bc-quick" data-cmd="file.revert" title="Revert file">↶</button><button class="bc-quick" data-cmd="file.reveal" title="Reveal in explorer">◎</button><button class="bc-quick" data-cmd="file.copyPath" title="Copy path">⧉</button></span>`
       return
     }
     const [ic, lb] = r.tab.startsWith('ext:') ? [this.tabIcon(r), this.tabLabel(r)] : VIEW[r.tab] ?? ['', r.tab]
@@ -362,7 +374,7 @@ export class Shell {
   }
   private renderPanelTabs(): void {
     this.mountPanelViews()
-    const problems = this.problemItems().length
+    const problems = this.problemCount()
     const live = this.count('running') + this.count('waiting') + this.count('queued')
     const tabs = [...CORE_PANELS, ...[...reg.panels.values()].map((p) => [p.id, p.title] as [string, string])]
     if (!tabs.some(([id]) => id === this.layout.panelTab)) this.layout.panelTab = 'terminal'
@@ -372,14 +384,17 @@ export class Shell {
     }).join('')
     document.querySelectorAll<HTMLElement>('.ptab').forEach((el) => el.classList.toggle('active', el.dataset.ptab === this.layout.panelTab))
   }
+  private problemCount(): number { return this.problemItems().length + allToolProblems().length }
   private problemItems(): QueueItem[] {
     return this.queue.filter((q) => q.status === 'failed' || (q.status === 'done' && q.verdict === 'rejected')).sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 40)
   }
   private renderProblems(): void {
     const items = this.problemItems()
-    this.$('panel-problems').innerHTML = items.length
+    const tools = allToolProblems()
+    const toolHtml = tools.map((p) => `<button class="prob-row" data-goto-line="${esc(p.project)}|${esc(p.path)}|${p.line}"><span class="${p.severity === 'error' ? 'bad' : 'warn'}">${p.severity === 'error' ? '⊗' : '⚠'}</span><span>${esc(p.message)}</span><span class="tdim">${esc(p.path)}:${p.line}:${p.col} · ${esc(p.project)} · ${esc(p.source)}</span></button>`).join('')
+    this.$('panel-problems').innerHTML = toolHtml + (items.length
       ? items.map((q) => `<button class="prob-row" data-queue="${esc(q.id)}"><span class="${q.status === 'failed' ? 'bad' : 'warn'}">${q.status === 'failed' ? '⊗' : '⚠'}</span><span>${esc((q.task ?? q.kind).split('\n')[0].slice(0, 140))}</span><span class="tdim">${esc(q.project)} · ${q.status === 'failed' ? 'failed' : 'reviewer rejected'}${q.note ? ` · ${esc(q.note.slice(0, 120))}` : ''} · ${time(q.finishedAt ?? q.createdAt)}</span></button>`).join('')
-      : '<div class="sb-empty">No problems have been detected.</div>'
+      : tools.length ? '' : '<div class="sb-empty">No problems have been detected.</div>')
   }
   private renderQueue(): void {
     const items = this.queue.filter((q) => ['running', 'waiting', 'queued'].includes(q.status))
@@ -400,7 +415,7 @@ export class Shell {
       ${items.filter((s) => s.align !== 'right').map(item).join('')}
       <button class="sb-it" data-activity-open="runs" title="Running / maximum at once">${running ? '⟳' : '○'} ${running}/${this.maxParallel}</button>
       ${waiting ? `<button class="sb-it warn" data-cmd="goto-waiting" title="Tasks waiting for your approval">⏳ ${waiting} to approve</button>` : ''}
-      <button class="sb-it" data-ptab-open="problems" title="Problems">⊗ ${this.problemItems().length}</button>
+      <button class="sb-it" data-ptab-open="problems" title="Problems">⊗ ${this.problemCount()}</button>
       <span class="sb-fill"></span>
       ${file ? `<button class="sb-it" data-cmd="file.gotoLine" title="Go to line (Ctrl+G)">${esc(this.deps.cursorInfo(p!, file))}</button><span class="sb-it">${esc(langName(file))}</span>` : ''}
       ${items.filter((s) => s.align === 'right').map(item).join('')}
@@ -531,6 +546,8 @@ export class Shell {
       }
       const file = d('data-file')
       if (file) { const i = file.indexOf('|'); this.deps.openFile(file.slice(0, i), file.slice(i + 1)); this.closeDrawersOnPhone(); return }
+      const gl = d('data-goto-line')
+      if (gl) { const [p, path, line] = gl.split('|'); this.deps.openFile(p, path, Number(line)); return }
       const rv = d('data-reveal')
       if (rv) { const i = rv.indexOf('|'); this.reveal(rv.slice(0, i), rv.slice(i + 1) + '/x'); return }
       const tabOpen = d('data-tab-open')
@@ -652,6 +669,7 @@ export class Shell {
       if (k === 'u' && !mod) { for (const t of this.tabs.filter((o) => !this.isTabDirty(o))) this.closeTab(tkey(t), true); return }
       if (k === 'r' && !mod && this.route.tab.startsWith('file:')) return this.reveal(this.route.project!, this.route.tab.slice(5))
       if (k === 'o' && mod) return this.runCommand('new-project')
+      if (k === 'v' && !mod) return void reg.run('md.preview')
       return
     }
     const typing = (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], .cm-editor')
@@ -681,6 +699,11 @@ export class Shell {
       const n = this.tabs[(i + (e.key === 'PageDown' ? 1 : -1) + this.tabs.length) % this.tabs.length]
       if (n) this.deps.go(n.project, n.tab)
       return
+    }
+    // any other command (core or plugin) with a single-key-combo shortcut
+    if (mod || e.altKey || /^F\d+$/.test(e.key)) {
+      const combo = keyCombo(e)
+      for (const c of reg.commands.values()) if (c.key && !c.key.includes(' ') && c.key.toLowerCase() === combo.toLowerCase()) { stop(); reg.run(c.id); return }
     }
     if (typing) return
     if (mod && /^[1-6]$/.test(e.key) && this.route.project) { stop(); this.deps.go(this.route.project, PROJECT_VIEWS[+e.key - 1]); return }
@@ -794,6 +817,7 @@ export class Shell {
   // ---------- palette ----------
   private items(): PaletteItem[] {
     const mode = this.paletteMode
+    if (mode === 'pick') return this.pickItems
     if (mode === 'theme') {
       return [...reg.themes.values()].map((t) => ({ id: t.id, label: t.label, hint: t.plugin ? `from ${t.plugin}` : t.type ?? '', run: () => applyTheme(t.id), preview: () => applyTheme(t.id) }))
     }
@@ -813,13 +837,25 @@ export class Shell {
     return cmds
   }
 
-  openPalette(mode: 'commands' | 'goto' | 'theme' | 'files'): void {
+  /** Let the user pick one item (like VS Code's quick pick). Resolves with the item id, or null when dismissed. */
+  quickPick(items: Array<{ id: string; label: string; hint?: string }>, placeholder = 'Select an item'): Promise<string | null> {
+    this.pickDone?.(null)
+    return new Promise((resolve) => {
+      this.pickDone = resolve
+      this.pickPlaceholder = placeholder
+      this.pickItems = items.map((i) => ({ ...i, run: () => { const d = this.pickDone; this.pickDone = null; d?.(i.id) } }))
+      this.openPalette('pick')
+    })
+  }
+
+  openPalette(mode: 'commands' | 'goto' | 'theme' | 'files' | 'pick'): void {
+    if (mode !== 'pick' && this.pickDone) { const d = this.pickDone; this.pickDone = null; d(null) }
     this.paletteMode = mode
     this.paletteSel = 0
     this.paletteThemeBefore = currentTheme()
     const pal = this.$('palette')
     pal.classList.remove('hidden')
-    const ph: Record<string, string> = { commands: 'Type a command (remove ">" to search files and views)', goto: 'Go to a project view or a run', theme: 'Select Color Theme (Up/Down to preview)', files: 'Search files by name (type ">" for commands)' }
+    const ph: Record<string, string> = { pick: this.pickPlaceholder, commands: 'Type a command (remove ">" to search files and views)', goto: 'Go to a project view or a run', theme: 'Select Color Theme (Up/Down to preview)', files: 'Search files by name (type ">" for commands)' }
     pal.innerHTML = `<div class="pal-box"><input id="pal-input" autocomplete="off" spellcheck="false" placeholder="${ph[mode]}" value="${mode === 'commands' ? '>' : ''}"><div id="pal-list"></div></div>`
     const input = pal.querySelector<HTMLInputElement>('#pal-input')!
     input.addEventListener('input', () => {
@@ -844,6 +880,7 @@ export class Shell {
     setTimeout(() => this.quickFiles.delete(p), 60000)
   }
   closePalette(cancel = true): void {
+    if (cancel && this.paletteMode === 'pick' && this.pickDone) { const d = this.pickDone; this.pickDone = null; d(null) }
     if (cancel && this.paletteMode === 'theme' && this.paletteThemeBefore) applyTheme(this.paletteThemeBefore)
     this.$('palette').classList.add('hidden')
   }
@@ -884,6 +921,13 @@ export class Shell {
     if (e.key === 'ArrowUp') { e.preventDefault(); this.paletteSel--; this.renderPalette(); return }
     if (e.key === 'Enter') { e.preventDefault(); this.pickPalette() }
   }
+}
+
+/** "Ctrl+Shift+B" style name of a key event (layout-independent letters/digits). */
+function keyCombo(e: KeyboardEvent): string {
+  const c = e.code
+  const key = /^Key[A-Z]$/.test(c) ? c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : c === 'Backquote' ? '`' : c === 'Comma' ? ',' : c === 'Period' ? '.' : c === 'Slash' ? '/' : e.key.length === 1 ? e.key.toUpperCase() : e.key
+  return [(e.ctrlKey || e.metaKey) && 'Ctrl', e.shiftKey && 'Shift', e.altKey && 'Alt', key].filter(Boolean).join('+')
 }
 
 const same = (a: Route, b: Route) => a.tab === b.tab && (a.project ?? null) === (b.project ?? null)
