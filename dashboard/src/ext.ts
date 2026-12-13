@@ -99,7 +99,7 @@ export interface PluginInfo { id: string; name: string; version: string; descrip
 /** What the shell gives plugins (workspace helpers, navigation). Filled in by main.ts. */
 export const host = {
   go: (_project: string | null, _tab: string) => {},
-  openFile: (_project: string, _path: string, _line?: number) => {},
+  openFile: (_project: string, _path: string, _line?: number, _col?: number) => {},
   /** Side-by-side compare of two committed versions of a file (filled in by main.ts) */
   compareRefs: (_project: string, _path: string, _left: { ref: string; label: string; path?: string }, _right: { ref: string; label: string }) => {},
   currentProject: (): string | null => null,
@@ -183,7 +183,7 @@ function apiFor(p: PluginInfo, dispose: Array<() => void>) {
     workspace: {
       currentProject: () => host.currentProject(),
       projects: () => host.projects(),
-      openFile: (project: string, path: string, line?: number) => host.openFile(project, path, line),
+      openFile: (project: string, path: string, line?: number, col?: number) => host.openFile(project, path, line, col),
       compareRefs: (project: string, path: string, left: { ref: string; label: string; path?: string }, right: { ref: string; label: string }) => host.compareRefs(project, path, left, right),
       readFile: (project: string, path: string) => api<{ content: string }>(`/api/projects/${encodeURIComponent(project)}/file?path=${encodeURIComponent(path)}`).then((r) => r.content),
       writeFile: (project: string, path: string, content: string) => api(`/api/projects/${encodeURIComponent(project)}/file`, { path, content, force: true }),

@@ -580,3 +580,7 @@ html[data-theme-type=light] .ai-diff .da { color: #116329; background: #dafbe1; 
 .sg-tab:not(.on):not(.dirty) button { visibility: hidden; }
 .sg-tab:hover button { visibility: visible; }
 .sg-tab button:hover { background: var(--bg-hover); opacity: 1; }
+
+/* drop target: a tab dragged to the right part of the editor opens in the right group */
+#editor-groups { position: relative; }
+#editor-groups.drop-right::after { content: 'Open to the side'; position: absolute; top: 0; bottom: 0; right: 0; width: 30%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--accent) 18%, transparent); border: 2px dashed var(--accent); color: var(--text-bright); font-size: 13px; pointer-events: none; z-index: 20; }

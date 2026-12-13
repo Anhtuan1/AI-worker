@@ -213,7 +213,7 @@ export function registerTerminal(): void {
             if (!part.path) { t.out.append(part.text); continue }
             const a = document.createElement('a')
             a.className = 'flink'; a.textContent = part.text
-            a.dataset.flink = `${t.project}|${part.path}|${part.line ?? ''}`
+            a.dataset.flink = `${t.project}|${part.path}|${part.line ?? ''}|${part.col ?? ''}`
             a.title = `Open ${part.path}${part.line ? ` at line ${part.line}` : ''} (click)`
             t.out.append(a)
           }
@@ -244,7 +244,7 @@ export function registerTerminal(): void {
         box.querySelector('[data-clear]')!.addEventListener('click', () => t.out.replaceChildren())
         box.addEventListener('click', (e) => {
           const fl = (e.target as HTMLElement).closest<HTMLElement>('[data-flink]')?.dataset.flink
-          if (fl) { const [p, path, line] = fl.split('|'); host.openFile(p, path, line ? Number(line) : undefined); return }
+          if (fl) { const [p, path, line, col] = fl.split('|'); host.openFile(p, path, line ? Number(line) : undefined, col ? Number(col) : undefined); return }
         })
         box.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('select, button, .term-probs, [data-flink]') && !window.getSelection()?.toString()) t.input.focus() })
         focus(t)
@@ -288,7 +288,7 @@ export function registerTerminal(): void {
           const box = document.createElement('div')
           box.className = 'term-probs'
           box.innerHTML = `<span class="bad">${probs.length} problem${probs.length === 1 ? '' : 's'} found</span> — click to open: ` + probs.slice(0, 30).map((p, i) => `<button data-prob="${i}" title="${esc(p.message)}">${esc(p.path)}:${p.line}</button>`).join(' ')
-          box.addEventListener('click', (e) => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-prob]')?.dataset.prob; if (i !== undefined) { const p = probs[+i]; host.openFile(p.project, p.path, p.line) } })
+          box.addEventListener('click', (e) => { const i = (e.target as HTMLElement).closest<HTMLElement>('[data-prob]')?.dataset.prob; if (i !== undefined) { const p = probs[+i]; host.openFile(p.project, p.path, p.line, p.col) } })
           t.out.append(box); t.out.scrollTop = t.out.scrollHeight
         }
         reg.emit('terminal:done', { project: ranIn, cmd, problems: probs.length })

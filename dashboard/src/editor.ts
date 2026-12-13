@@ -134,7 +134,7 @@ export class FileEditors {
   }
 
   /** Show a file (opening it if needed). Returns its pane. */
-  async show(project: string, path: string, line?: number): Promise<HTMLElement> {
+  async show(project: string, path: string, line?: number, col?: number): Promise<HTMLElement> {
     const key = FileEditors.key(project, path)
     let o = this.open.get(key)
     if (!o) {
@@ -150,7 +150,9 @@ export class FileEditors {
     else if (o.view && Date.now() - (o.baseAt ?? 0) > 20_000) void this.loadBase(o) // a commit may have happened meanwhile
     if (line && o.view) {
       const ln = o.view.state.doc.line(Math.min(Math.max(1, line), o.view.state.doc.lines))
-      o.view.dispatch({ selection: { anchor: ln.from, head: ln.to }, effects: EditorView.scrollIntoView(ln.from, { y: 'center' }) })
+      // with a column: put the cursor there; without: select the line so it is easy to spot
+      const sel = col ? { anchor: Math.min(ln.to, ln.from + Math.max(0, col - 1)) } : { anchor: ln.from, head: ln.to }
+      o.view.dispatch({ selection: sel, effects: EditorView.scrollIntoView(ln.from, { y: 'center' }) })
     }
     setTimeout(() => o!.view?.focus(), 30)
     return o.pane

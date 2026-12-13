@@ -53,7 +53,18 @@ export function activate(ctx) {
   r.get('/graph', wrap(async (req) => {
     const skip = Math.max(0, Number(req.query.skip) || 0)
     const all = req.query.all === '1'
-    const out = await git(dir(req), ['log', '--graph', '--date-order', '-n', '150', `--skip=${skip}`, ...(all ? ['--all'] : []), '--pretty=format:\x1e%h\x1f%an\x1f%ar\x1f%D\x1f%s']).catch(() => '')
+    const q = String(req.query.q ?? '').trim().slice(0, 200)
+    const fmt = '--pretty=format:\x1e%h\x1f%an\x1f%ar\x1f%D\x1f%s\x1f%ct'
+    let out
+    if (q) {
+      // message OR author (git ANDs --grep with --author, so ask twice and merge); no graph while searching
+      const ask = (f) => git(dir(req), ['log', '-i', '--fixed-strings', f, '-n', String(skip + 150), ...(all ? ['--all'] : []), fmt]).catch(() => '')
+      const seen = new Map()
+      for (const l of (await ask(`--grep=${q}`) + '\n' + await ask(`--author=${q}`)).split('\n')) if (l.startsWith('\x1e')) seen.set(l.split('\x1f')[0], l)
+      out = [...seen.values()].sort((a, b) => Number(b.split('\x1f').pop()) - Number(a.split('\x1f').pop())).slice(skip, skip + 150).join('\n')
+    } else {
+      out = await git(dir(req), ['log', '--graph', '--date-order', '-n', '150', `--skip=${skip}`, ...(all ? ['--all'] : []), fmt]).catch(() => '')
+    }
     const lines = out.split('\n').filter(Boolean).map((l) => {
       const i = l.indexOf('\x1e')
       if (i < 0) return { graph: l }

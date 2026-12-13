@@ -122,7 +122,7 @@ const shell = new Shell({
   openRun: (p, id) => openRun(p, id),
   toggleAlwaysOn: setAlwaysOn,
   reloadProjects: () => reloadProjects(),
-  openFile: (p, path, line) => void go(p, `file:${path}`).then(() => { if (line) void files.show(p, path, line) }),
+  openFile: (p, path, line, col) => void go(p, `file:${path}`).then(() => { if (line) void files.show(p, path, line, col) }),
   closeFile: (p, path) => !prefs().confirmClose && files.isDirty(p, path) ? (files.forget(p, path), true) : files.close(p, path),
   isDirty: (p, path) => files.isDirty(p, path),
   cursorInfo: (p, path) => files.cursorInfo(p, path),
@@ -135,7 +135,7 @@ const shell = new Shell({
 // What plugins can reach
 host.go = (p, tab) => void go(p, (validTab(tab) ? tab : 'home') as Tab)
 host.compareRefs = (p, path, left, right) => void compareRefs(p, path, left, right)
-host.openFile = (p, path, line) => void go(p, `file:${path}`).then(() => { if (line) void files.show(p, path, line) })
+host.openFile = (p, path, line, col) => void go(p, `file:${path}`).then(() => { if (line) void files.show(p, path, line, col) })
 host.currentProject = () => route.project ?? lastProject
 host.projects = () => projectList.map((p) => ({ name: p.name, path: p.path }))
 host.queue = () => queue
@@ -157,6 +157,14 @@ reg.command({ id: 'ai.toTeam', title: 'AI: Give Selection to the Team as a Task'
   const s = files.selection(f.project, f.path, false)
   const where = s && !s.empty ? `\`${f.path}\` lines ${s.line1}-${s.line2}:\n\`\`\`\n${s.code.slice(0, 6000)}\n\`\`\`` : `\`${f.path}\``
   host.giveTask(f.project, `About ${where}\n\nWhat to do: `)
+} })
+reg.command({ id: 'editor.gotoSymbol', title: 'Go to Symbol in Editor…', key: 'Ctrl+Shift+O', run: async () => {
+  const f = needFile(); if (!f) return
+  const syms = files.symbols(f.project, f.path)
+  if (!syms.length) { notify('No functions, classes or headings found in this file', 'info'); return }
+  const KIND: Record<string, string> = { class: '◆', interface: '◇', enum: '▤', trait: '◇', type: 'T', fn: 'ƒ', method: 'ƒ', sel: '#', '@': '@' } // same marks as the Outline
+  const pick = await shell.quickPick(syms.map((x, i) => ({ id: String(i), label: `${'  '.repeat(x.depth)}${KIND[x.kind] ?? '•'} ${x.name}`, hint: `line ${x.line} · ${x.kind}` })), `Go to a symbol in ${f.path.split('/').pop()}`)
+  if (pick !== null) void files.show(f.project, f.path, syms[+pick].line)
 } })
 reg.command({ id: 'file.compareHead', title: 'File: Compare with HEAD (last commit)', run: () => { const f = needFile(); if (f) void compareWithVersion(f.project, f.path, 'HEAD', 'HEAD (last commit)') } })
 reg.command({ id: 'file.compareSaved', title: 'File: Compare Unsaved Changes with Saved File', run: async () => {
@@ -190,7 +198,7 @@ const same = (a: SideTab, b: SideTab) => a.project === b.project && a.path === b
 const drawSide = () => {
   sideGroup.querySelector('.sg-title')!.innerHTML = sideTabs.map((t, i) => {
     const dirty = sideFiles.isDirty(t.project, t.path)
-    return `<span class="sg-tab ${side && same(t, side) ? 'on' : ''} ${dirty ? 'dirty' : ''}" data-sg="${i}" title="${esc(t.project)} › ${esc(t.path)}">${fileIcon(t.path)} ${esc(t.path.split('/').pop()!)}<button data-sg-close="${i}" title="Close">${dirty ? '●' : '×'}</button></span>`
+    return `<span class="sg-tab ${side && same(t, side) ? 'on' : ''} ${dirty ? 'dirty' : ''}" draggable="true" data-sg="${i}" title="${esc(t.project)} › ${esc(t.path)}">${fileIcon(t.path)} ${esc(t.path.split('/').pop()!)}<button data-sg-close="${i}" title="Close">${dirty ? '●' : '×'}</button></span>`
   }).join('')
 }
 const sideFiles = new FileEditors(sideBody, drawSide)
@@ -229,6 +237,29 @@ sideGroup.querySelector('.sg-title')!.addEventListener('click', (e) => {
   if (c !== undefined) { e.stopPropagation(); const t = sideTabs[+c]; if (t) closeSideTab(t); return }
   const i = el.closest<HTMLElement>('[data-sg]')?.dataset.sg
   if (i !== undefined) { const t = sideTabs[+i]; if (t) void openSide(t.project, t.path) }
+})
+// drag between the groups: main tab → right group (shell emits tab:toSide); right tab → main editor
+reg.on('tab:toSide', (d: { project: string; path: string; key: string }) => {
+  if (files.isDirty(d.project, d.path)) { notify(`Save ${d.path.split('/').pop()} first, then move it to the other group`, 'warn'); return }
+  shell.closeTab(d.key, true)
+  void openSide(d.project, d.path)
+})
+let sideDrag = -1
+sideGroup.addEventListener('dragstart', (e) => {
+  const i = (e.target as HTMLElement).closest<HTMLElement>('[data-sg]')?.dataset.sg
+  sideDrag = i === undefined ? -1 : +i
+  if (sideDrag >= 0) e.dataTransfer?.setData('text/plain', 'side-tab')
+})
+const mainZone = (e: Event) => !!(e.target as HTMLElement).closest('#canvas-wrap, #editor-tabs')
+document.addEventListener('dragover', (e) => { if (sideDrag >= 0 && mainZone(e)) e.preventDefault() })
+document.addEventListener('dragend', () => { sideDrag = -1 })
+document.addEventListener('drop', (e) => {
+  if (sideDrag < 0) return
+  const t = sideTabs[sideDrag]; sideDrag = -1
+  if (!t || !mainZone(e)) return
+  e.preventDefault()
+  if (sideFiles.isDirty(t.project, t.path)) { notify(`Save ${t.path.split('/').pop()} first, then move it to the other group`, 'warn'); return }
+  if (closeSideTab(t)) host.openFile(t.project, t.path)
 })
 sideGroup.querySelector('.sg-title')!.addEventListener('auxclick', (e) => {
   const i = (e as MouseEvent).button === 1 ? (e.target as HTMLElement).closest<HTMLElement>('[data-sg]')?.dataset.sg : undefined

@@ -135,7 +135,7 @@ export function activate(api) {
   api.views.registerEditor({
     id: 'history', title: 'Git History', icon: '◉',
     render(el) {
-      let lines = [], open = null, detail = null, all = false, skip = 0, more = false, forProject = '', seq = 0
+      let lines = [], open = null, detail = null, all = false, skip = 0, more = false, forProject = '', seq = 0, query = ''
       const load = async (append = false) => {
         const p = api.storage.get('historyProject') ?? project
         if (!p) { el.innerHTML = '<div class="wb-empty">Pick a project first.</div>'; return }
@@ -143,7 +143,7 @@ export function activate(api) {
         const from = append ? skip : 0
         forProject = p
         try {
-          const r = await api.server(`/graph?project=${encodeURIComponent(p)}&skip=${from}&all=${all ? 1 : 0}`)
+          const r = await api.server(`/graph?project=${encodeURIComponent(p)}&skip=${from}&all=${all ? 1 : 0}&q=${encodeURIComponent(query)}`)
           if (my !== seq) return
           if (!append) { lines = []; skip = 0 }
           lines = lines.concat(r.lines); more = r.more; skip += r.lines.filter((l) => l.hash).length
@@ -157,9 +157,15 @@ export function activate(api) {
         try { detail = await api.server(`/show?project=${encodeURIComponent(forProject)}&hash=${encodeURIComponent(hash)}`) } catch (e) { detail = { error: e.message } }
         draw()
       }
+      // bound on the input itself after each draw: the workbench may stop key events before they reach the editor element
+      const onKey = (e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') { query = e.target.value.trim(); open = null; detail = null; void load() }
+        if (e.key === 'Escape' && query) { query = ''; void load() }
+      }
       const draw = () => {
         const commits = lines.filter((l) => l.hash).length
-        el.innerHTML = `<div class="gh"><div class="gh-head"><b>${esc(forProject)}</b><span class="tdim">${commits} commits shown</span>
+        el.innerHTML = `<div class="gh"><div class="gh-head"><b>${esc(forProject)}</b><input class="gh-q" data-q placeholder="Search message or author… (Enter)" value="${esc(query)}"><span class="tdim">${commits} ${query ? 'matching ' : ''}commits shown</span>
           <label class="tdim"><input type="checkbox" data-all ${all ? 'checked' : ''}> all branches</label><button class="sb-btn" data-reload>⟳</button></div>
           <div class="gh-list">${lines.map((l) => {
             if (!l.hash) return `<div class="gh-row gh-only"><span class="gh-g">${graphHtml(l.graph)}</span></div>`
@@ -171,8 +177,10 @@ export function activate(api) {
               : `<pre class="gh-msg">${esc(d.message)}</pre><div class="tdim">${esc(d.author)} · ${esc(new Date(d.date).toLocaleString())} · ${d.files.length} files${d.parents.length > 1 ? ' · merge (compared with the first parent)' : ''}</div>
                  <div class="gh-files">${d.files.map((f) => `<button class="gh-file" data-gh-file="${esc(f.path)}" data-from="${esc(f.from ?? '')}" title="Compare with the version before this commit"><span class="gh-st ${STATUS[f.status]?.[1] ?? ''}">${esc(f.status)}</span>${esc(f.path)}${f.from ? ` <span class="tdim">← ${esc(f.from)}</span>` : ''}</button>`).join('')}</div>`
             return row + `<div class="gh-detail">${body}</div>`
-          }).join('') || '<div class="wb-empty">No commits (or not a git repository).</div>'}
+          }).join('') || `<div class="wb-empty">${query ? `No commit message or author contains “${esc(query)}”.` : 'No commits (or not a git repository).'}</div>`}
           ${more ? '<button class="sb-btn gh-more" data-more>Load more…</button>' : ''}</div></div>`
+        el.querySelector('[data-q]')?.addEventListener('keydown', onKey)
+        if (query) { const q = el.querySelector('[data-q]'); q?.focus(); q?.setSelectionRange(q.value.length, q.value.length) }
       }
       el.addEventListener('click', (e) => {
         const t = e.target
@@ -229,7 +237,8 @@ export function activate(api) {
     .git-code { width: 14px; text-align: center; font-size: 12px; }
     .git-log { display: flex; gap: 6px; padding: 2px 10px 2px 20px; white-space: nowrap; overflow: hidden; cursor: pointer; } .git-log:hover { background: var(--bg-hover); }
     .gh { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; }
-    .gh-head { display: flex; gap: 12px; align-items: center; padding: 6px 14px; border-bottom: 1px solid var(--border); } .gh-head .sb-btn { margin-left: auto; }
+    .gh-head { display: flex; gap: 12px; align-items: center; padding: 6px 14px; border-bottom: 1px solid var(--border); }
+    .gh-q { width: 260px; background: var(--input-bg); border: 1px solid var(--input-border); color: var(--text-primary); font: 12.5px var(--font-ui); padding: 3px 6px; border-radius: 2px; } .gh-q:focus { outline: 1px solid var(--accent); } .gh-head .sb-btn { margin-left: auto; }
     .gh-list { flex: 1; overflow: auto; padding: 4px 0; }
     .gh-row { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 24px; white-space: nowrap; cursor: pointer; font-size: 13px; }
     .gh-row:hover { background: var(--bg-hover); } .gh-row.on { background: var(--bg-selected, var(--bg-hover)); }

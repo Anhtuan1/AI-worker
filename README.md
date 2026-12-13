@@ -164,6 +164,8 @@ Shortcuts:
 | `Ctrl+Alt+E` | Explain the selection with AI (AI panel) |
 | `Ctrl+Shift+B` | Run a task (npm/pnpm scripts, composer, make, `.ai-worker/tasks.json`) |
 | `Ctrl+K V` | Markdown preview to the side |
+| `Ctrl+Shift+O` | Go to a function, class or heading in the open file |
+| `Ctrl+Alt+H` | Git history (commit graph, search by message or author) |
 | `Shift+Alt+F` | Format the file with Prettier (JS/TS, JSON, CSS, HTML, Markdown, YAML; keeps your quote and semicolon style) |
 | `Ctrl+\` | Split right: open a second file beside the current one |
 | `` Ctrl+Shift+` `` | New terminal |
@@ -230,8 +232,10 @@ Writing files and running commands work only from this computer. A signed-in pho
 - **Format on save**: turn it on in Preferences.
 - **Timeline**: under Explorer, every git commit of the open file plus the versions kept before each save or replace. Click one to compare it with the file now, and **↶ Restore** it if you want it back.
 - **Compare**: side-by-side view that hides unchanged lines. Open it from the command palette (*Compare with HEAD*, *Compare Unsaved Changes with Saved File*) or from a run's delivered file (**⇆ Compare in editor**).
-- **Clickable paths**: file paths in terminal output (`src/a.ts:12:3`, `C:\proj\x.php(40)`) are links that open the file at that line.
+- **Clickable paths**: file paths in terminal output (`src/a.ts:12:3`, `C:\proj\x.php(40)`) are links that open the file at that line and column.
 - **Right editor group tabs**: Ctrl+\ adds files to the right group; each has its own tab (middle-click closes).
+  - Drag a tab to the right part of the editor to move it to the right group; drag it back to the main editor to return it.
+  - A file with unsaved edits must be saved before it can move.
 - **Git history** (Git plugin, Ctrl+Alt+H): commit graph with branches and tags. Click a commit for its files; click a file to compare it with the version before.
 - **Welcome**: the home page shows start actions, recently opened files and the keys worth knowing.
 

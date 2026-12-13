@@ -10,4 +10,4 @@ Adds a **Source Control** view to the activity bar (Ctrl+Shift+G).
 
 Committing, pulling and pushing work only from this computer.
 
-**History** (Ctrl+Alt+H, or ◉ Graph in the view): the project's commit graph with branches and tags. Click a commit to see its message and changed files; click a file to compare it with the version before that commit.
+**History** (Ctrl+Alt+H, or ◉ Graph in the view): the project's commit graph with branches and tags. Type in the search box and press Enter to find commits by message or author. Click a commit to see its message and changed files; click a file to compare it with the version before that commit.

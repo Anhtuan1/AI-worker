@@ -39,7 +39,7 @@ export interface ShellDeps {
   openRun(project: string, id: string): void
   toggleAlwaysOn(on: boolean): Promise<void>
   reloadProjects(): void
-  openFile(project: string, path: string, line?: number): void
+  openFile(project: string, path: string, line?: number, col?: number): void
   closeFile(project: string, path: string): boolean
   isDirty(project: string, path: string): boolean
   cursorInfo(project: string, path: string): string
@@ -410,7 +410,7 @@ export class Shell {
   private renderProblems(): void {
     const items = this.problemItems()
     const tools = allToolProblems()
-    const toolHtml = tools.map((p) => `<button class="prob-row" data-goto-line="${esc(p.project)}|${esc(p.path)}|${p.line}"><span class="${p.severity === 'error' ? 'bad' : 'warn'}">${p.severity === 'error' ? '⊗' : '⚠'}</span><span>${esc(p.message)}</span><span class="tdim">${esc(p.path)}:${p.line}:${p.col} · ${esc(p.project)} · ${esc(p.source)}</span></button>`).join('')
+    const toolHtml = tools.map((p) => `<button class="prob-row" data-goto-line="${esc(p.project)}|${esc(p.path)}|${p.line}|${p.col}"><span class="${p.severity === 'error' ? 'bad' : 'warn'}">${p.severity === 'error' ? '⊗' : '⚠'}</span><span>${esc(p.message)}</span><span class="tdim">${esc(p.path)}:${p.line}:${p.col} · ${esc(p.project)} · ${esc(p.source)}</span></button>`).join('')
     this.$('panel-problems').innerHTML = toolHtml + (items.length
       ? items.map((q) => `<button class="prob-row" data-queue="${esc(q.id)}"><span class="${q.status === 'failed' ? 'bad' : 'warn'}">${q.status === 'failed' ? '⊗' : '⚠'}</span><span>${esc((q.task ?? q.kind).split('\n')[0].slice(0, 140))}</span><span class="tdim">${esc(q.project)} · ${q.status === 'failed' ? 'failed' : 'reviewer rejected'}${q.note ? ` · ${esc(q.note.slice(0, 120))}` : ''} · ${time(q.finishedAt ?? q.createdAt)}</span></button>`).join('')
       : tools.length ? '' : '<div class="sb-empty">No problems have been detected.</div>')
@@ -569,7 +569,7 @@ export class Shell {
       const tl = d('data-tl')
       if (tl && this.route.project && this.route.tab.startsWith('file:')) { void compareWithVersion(this.route.project, this.route.tab.slice(5), tl, t.closest<HTMLElement>('[data-tl]')!.dataset.tlLabel ?? tl); return }
       const gl = d('data-goto-line')
-      if (gl) { const [p, path, line] = gl.split('|'); this.deps.openFile(p, path, Number(line)); return }
+      if (gl) { const [p, path, line, col] = gl.split('|'); this.deps.openFile(p, path, Number(line), col ? Number(col) : undefined); return }
       const rv = d('data-reveal')
       if (rv) { const i = rv.indexOf('|'); this.reveal(rv.slice(0, i), rv.slice(i + 1) + '/x'); return }
       const tabOpen = d('data-tab-open')
@@ -604,8 +604,33 @@ export class Shell {
     document.addEventListener('auxclick', (e) => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-tab-open]')?.dataset.tabOpen; if (e.button === 1 && k && (e.target as HTMLElement).closest('#editor-tabs')) { e.preventDefault(); this.closeTab(k) } })
     let dragKey = ''
     document.addEventListener('dragstart', (e) => { dragKey = (e.target as HTMLElement).closest<HTMLElement>('.etab')?.dataset.tabOpen ?? '' })
-    document.addEventListener('dragover', (e) => { if (dragKey && (e.target as HTMLElement).closest('.etab')) e.preventDefault() })
+    // a file tab dropped on the right group (or the right part of the editor) moves there
+    const groups = document.getElementById('editor-groups')
+    const sideZone = (e: DragEvent): boolean => {
+      if (!dragKey.includes('|file:')) return false
+      const el = e.target as HTMLElement
+      if (el.closest('#side-group')) return true
+      const cw = el.closest<HTMLElement>('#canvas-wrap')
+      if (!cw) return false
+      const r = cw.getBoundingClientRect()
+      return e.clientX > r.right - r.width * 0.3
+    }
+    document.addEventListener('dragover', (e) => {
+      if (!dragKey) return
+      const side = sideZone(e)
+      groups?.classList.toggle('drop-right', side)
+      if (side || (e.target as HTMLElement).closest('.etab')) e.preventDefault()
+    })
+    document.addEventListener('dragend', () => { dragKey = ''; groups?.classList.remove('drop-right') })
     document.addEventListener('drop', (e) => {
+      groups?.classList.remove('drop-right')
+      if (dragKey && sideZone(e)) {
+        e.preventDefault()
+        const t = this.tabs.find((x) => tkey(x) === dragKey)
+        dragKey = ''
+        if (t?.project) reg.emit('tab:toSide', { project: t.project, path: t.tab.slice(5), key: tkey(t) })
+        return
+      }
       const over = (e.target as HTMLElement).closest<HTMLElement>('.etab')?.dataset.tabOpen
       if (!dragKey || !over || over === dragKey) return
       e.preventDefault()
