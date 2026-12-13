@@ -23,7 +23,7 @@ import { FileEditors, fileIcon } from './editor.js'
 import { reg, host, syncPlugins, applyTheme, applyPrefs, currentTheme, notify, prefs } from './ext.js'
 import { registerSearch, registerExtensions, registerTerminal, registerPages, registerTasks, registerAI } from './core-views.js'
 import { markdown } from './markdown.js'
-import { registerDiff, compareWithVersion, openCompare } from './diff.js'
+import { registerDiff, compareWithVersion, compareRefs, openCompare } from './diff.js'
 import { apiBase, api, esc, type ControlProject, type QueueItem, type Settings } from './api.js'
 import { colorOf } from './agent-style.js'
 import type { AgentId, PendingQuestion, PipelineState, TeamNotification, IntegrationStatus, ApprovalRequest } from '../../packages/shared/src/types.js'
@@ -134,6 +134,7 @@ const shell = new Shell({
 })
 // What plugins can reach
 host.go = (p, tab) => void go(p, (validTab(tab) ? tab : 'home') as Tab)
+host.compareRefs = (p, path, left, right) => void compareRefs(p, path, left, right)
 host.openFile = (p, path, line) => void go(p, `file:${path}`).then(() => { if (line) void files.show(p, path, line) })
 host.currentProject = () => route.project ?? lastProject
 host.projects = () => projectList.map((p) => ({ name: p.name, path: p.path }))
@@ -182,25 +183,57 @@ reg.on('files:changed', (d: { project: string; paths: string[] }) => {
 const sideGroup = document.getElementById('side-group')!
 const sideSash = document.querySelector<HTMLElement>('[data-sash="side-group"]')!
 const sideBody = sideGroup.querySelector<HTMLElement>('.sg-body')!
-let side: { project: string; path: string } | null = null
+type SideTab = { project: string; path: string }
+const sideTabs: SideTab[] = []
+let side: SideTab | null = null // the active tab of the right group
+const same = (a: SideTab, b: SideTab) => a.project === b.project && a.path === b.path
 const drawSide = () => {
-  sideGroup.querySelector('.sg-title')!.innerHTML = side ? `${fileIcon(side.path)} <b>${esc(side.path.split('/').pop()!)}</b> <span class="tdim">${esc(side.project)} › ${esc(side.path)}</span>${sideFiles.isDirty(side.project, side.path) ? ' <span class="sg-dirty">●</span>' : ''}` : ''
+  sideGroup.querySelector('.sg-title')!.innerHTML = sideTabs.map((t, i) => {
+    const dirty = sideFiles.isDirty(t.project, t.path)
+    return `<span class="sg-tab ${side && same(t, side) ? 'on' : ''} ${dirty ? 'dirty' : ''}" data-sg="${i}" title="${esc(t.project)} › ${esc(t.path)}">${fileIcon(t.path)} ${esc(t.path.split('/').pop()!)}<button data-sg-close="${i}" title="Close">${dirty ? '●' : '×'}</button></span>`
+  }).join('')
 }
 const sideFiles = new FileEditors(sideBody, drawSide)
 async function openSide(project: string, path: string): Promise<void> {
-  if (side && (side.project !== project || side.path !== path) && !sideFiles.close(side.project, side.path)) return
   sideGroup.hidden = false; sideSash.hidden = false
   sideGroup.style.width = localStorage.getItem('aiw.sideW') ?? '45%'
+  const t = { project, path }
+  if (!sideTabs.some((x) => same(x, t))) sideTabs.push(t)
   const pane = await sideFiles.show(project, path)
   sideBody.querySelectorAll<HTMLElement>(':scope > .tab-pane').forEach((p) => p.classList.toggle('active', p === pane))
-  side = { project, path }
+  side = t
   drawSide()
 }
+/** Close one tab of the right group (asks first when it has unsaved edits). The group hides when its last tab closes. */
+function closeSideTab(t: SideTab): boolean {
+  if (!sideFiles.close(t.project, t.path)) return false
+  const i = sideTabs.findIndex((x) => same(x, t))
+  if (i >= 0) sideTabs.splice(i, 1)
+  if (side && same(side, t)) {
+    side = null
+    const next = sideTabs[Math.min(i, sideTabs.length - 1)]
+    if (next) { void openSide(next.project, next.path); return true }
+  }
+  if (!sideTabs.length) { sideGroup.hidden = true; sideSash.hidden = true }
+  drawSide()
+  return true
+}
 function closeSide(): boolean {
-  if (side && !sideFiles.close(side.project, side.path)) return false
+  for (const t of [...sideTabs]) if (!closeSideTab(t)) return false
   side = null; sideGroup.hidden = true; sideSash.hidden = true
   return true
 }
+sideGroup.querySelector('.sg-title')!.addEventListener('click', (e) => {
+  const el = e.target as HTMLElement
+  const c = el.closest<HTMLElement>('[data-sg-close]')?.dataset.sgClose
+  if (c !== undefined) { e.stopPropagation(); const t = sideTabs[+c]; if (t) closeSideTab(t); return }
+  const i = el.closest<HTMLElement>('[data-sg]')?.dataset.sg
+  if (i !== undefined) { const t = sideTabs[+i]; if (t) void openSide(t.project, t.path) }
+})
+sideGroup.querySelector('.sg-title')!.addEventListener('auxclick', (e) => {
+  const i = (e as MouseEvent).button === 1 ? (e.target as HTMLElement).closest<HTMLElement>('[data-sg]')?.dataset.sg : undefined
+  if (i !== undefined) { const t = sideTabs[+i]; if (t) closeSideTab(t) }
+})
 sideSash.addEventListener('pointerdown', (e) => {
   e.preventDefault(); sideSash.setPointerCapture(e.pointerId)
   const total = sideGroup.parentElement!.getBoundingClientRect()
@@ -223,9 +256,10 @@ reg.command({ id: 'view.splitRight', title: 'View: Split Editor Right (open a fi
   const pick = await shell.quickPick(items, `Open a file of ${p} in the right editor group`)
   if (pick) void openSide(p, pick)
 } })
-reg.command({ id: 'view.closeSide', title: 'View: Close Right Editor Group', run: () => void closeSide() })
+reg.command({ id: 'view.closeSide', title: 'View: Close Right Editor Group (all its files)', run: () => void closeSide() })
 reg.command({ id: 'file.saveSide', title: 'File: Save File in Right Editor Group', run: () => { if (side) void sideFiles.save(FileEditors.key(side.project, side.path)) } })
-reg.command({ id: 'view.swapSide', title: 'View: Move Right Editor File to Main Editor', run: () => { const s0 = side; if (s0 && closeSide()) host.openFile(s0.project, s0.path) } })
+reg.command({ id: 'view.swapSide', title: 'View: Move Right Editor File to Main Editor', run: () => { const s0 = side; if (s0 && closeSideTab(s0)) host.openFile(s0.project, s0.path) } })
+reg.command({ id: 'view.closeSideTab', title: 'View: Close Active File in Right Editor Group', run: () => { if (side) closeSideTab(side) } })
 reg.command({ id: 'md.preview', title: 'Markdown: Toggle Preview to the Side', key: 'Ctrl+K V', run: () => {
   const f = needFile(); if (!f) return
   if (!/\.(md|markdown)$/i.test(f.path)) { notify('Preview works for Markdown (.md) files', 'info'); return }

@@ -564,7 +564,7 @@ export class Shell {
         this.renderSidebar(); return
       }
       const file = d('data-file')
-      if (file) { const i = file.indexOf('|'); this.deps.openFile(file.slice(0, i), file.slice(i + 1)); this.closeDrawersOnPhone(); return }
+      if (file && file.includes('|')) { const i = file.indexOf('|'); this.deps.openFile(file.slice(0, i), file.slice(i + 1)); this.closeDrawersOnPhone(); return }
       if (t.closest('[data-tl-toggle]')) { this.timelineOpen = !this.timelineOpen; localStorage.setItem('aiw.timelineOpen', this.timelineOpen ? '1' : '0'); this.renderSidebar(); return }
       const tl = d('data-tl')
       if (tl && this.route.project && this.route.tab.startsWith('file:')) { void compareWithVersion(this.route.project, this.route.tab.slice(5), tl, t.closest<HTMLElement>('[data-tl]')!.dataset.tlLabel ?? tl); return }

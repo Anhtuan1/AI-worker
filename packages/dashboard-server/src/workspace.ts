@@ -311,7 +311,7 @@ export function mountWorkspace(app: Express, projects: () => WorkspaceProject[],
       try { res.json({ content: readFileSync(join(historyDir, p.name, stamp, ...rel.split('/')), 'utf8') }) } catch { res.status(404).json({ error: 'That version is gone' }) }
       return
     }
-    if (!/^[0-9a-f]{4,40}$|^HEAD(~\d+)?$/i.test(ref)) { res.status(400).json({ error: 'Bad version' }); return }
+    if (!/^(?:[0-9a-f]{4,40}|HEAD)(?:\^|~\d{1,4})?$/i.test(ref)) { res.status(400).json({ error: 'Bad version' }); return }
     execFile('git', ['show', `${ref}:./${rel}`], { cwd: p.path, windowsHide: true, maxBuffer: MAX_READ * 2, encoding: 'utf8' }, (err, stdout) => {
       if (err) res.status(404).json({ error: 'The file is not in that commit' }); else res.json({ content: stdout })
     })

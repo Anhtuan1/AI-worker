@@ -566,3 +566,17 @@ html[data-theme-type=light] .ai-diff .da { color: #116329; background: #dafbe1; 
 .rs-edit { display: inline-flex; gap: 6px; margin: 0 8px; }
 .rs-edit button { background: var(--input-bg); border: 1px solid var(--input-border); color: var(--text-primary); font: 12px var(--font-ui); padding: 2px 8px; border-radius: 3px; cursor: pointer; }
 .rs-edit button:hover { border-color: var(--accent); }
+
+/* file references in terminal output */
+.term-out a.flink { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; }
+.term-out a.flink:hover { color: var(--blue); text-decoration-style: solid; }
+
+/* right editor group: its own tabs */
+.sg-head { padding-left: 0; }
+.sg-title { display: flex; height: 100%; overflow-x: auto; scrollbar-width: none; }
+.sg-tab { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; height: 100%; border-right: 1px solid var(--border); color: var(--text-dim); cursor: pointer; flex-shrink: 0; }
+.sg-tab.on { background: var(--bg-editor, var(--bg-main)); color: var(--text-bright); box-shadow: inset 0 1px 0 var(--accent); }
+.sg-tab button { background: none; border: 0; color: inherit; cursor: pointer; width: 18px; height: 18px; border-radius: 3px; opacity: .6; }
+.sg-tab:not(.on):not(.dirty) button { visibility: hidden; }
+.sg-tab:hover button { visibility: visible; }
+.sg-tab button:hover { background: var(--bg-hover); opacity: 1; }

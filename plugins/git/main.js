@@ -52,7 +52,7 @@ export function activate(api) {
         ${busy ? `<div class="tdim">${esc(busy)}…</div>` : ''}</div>
       ${staged.length ? `<div class="sb-section"><div class="sb-sec-head">STAGED CHANGES <span class="sb-count">${staged.length}</span><button class="git-h" data-unstage-all title="Unstage all">−</button></div>${staged.map((f) => row(f, true)).join('')}</div>` : ''}
       <div class="sb-section"><div class="sb-sec-head">CHANGES <span class="sb-count">${changes.length}</span>${changes.length ? '<button class="git-h" data-stage-all title="Stage all">＋</button>' : ''}</div>${changes.map((f) => row(f, false)).join('') || '<div class="sb-empty">No changes.</div>'}</div>
-      <div class="sb-section"><div class="sb-sec-head">HISTORY</div>${log.map((c) => `<div class="git-log" title="${esc(c.hash)} · ${esc(c.author)}"><span>${esc(c.subject)}</span><span class="tdim">${esc(c.when)}</span></div>`).join('') || '<div class="sb-empty">No commits.</div>'}</div>`}
+      <div class="sb-section"><div class="sb-sec-head">HISTORY <button class="git-h" data-history title="Commit graph (Ctrl+Alt+H)">◉ Graph</button></div>${log.map((c) => `<div class="git-log" data-log="${esc(c.hash)}" title="${esc(c.hash)} · ${esc(c.author)} (click: open in History)"><span>${esc(c.subject)}</span><span class="tdim">${esc(c.when)}</span></div>`).join('') || '<div class="sb-empty">No commits.</div>'}</div>`}
     </div>`
   }
 
@@ -85,6 +85,8 @@ export function activate(api) {
         if (t.closest('[data-push]')) { if (confirm(`Push ${project} (${status?.branch}) to its remote?`)) void act('/push', {}, 'Push'); return }
         if (t.closest('[data-commit]')) { commit(); return }
         const diff = t.closest('[data-diff]')
+        const lg = t.closest('[data-log]'); if (lg) { showHistory(lg.dataset.log); return }
+        if (t.closest('[data-history]')) { showHistory(); return }
         if (diff) { diffFor = { path: diff.dataset.diff, staged: diff.dataset.staged === '1' }; api.storage.set('diff', { project, ...diffFor }); api.views.openEditor('diff', project); api.events.emit('diff') }
       })
       el.addEventListener('change', (e) => { if (e.target.matches('[data-proj]')) { project = e.target.value; status = null; render(); void refresh() } })
@@ -121,6 +123,86 @@ export function activate(api) {
     },
   })
 
+  // ---- History: commit graph of the project; a commit opens its changed files; a file opens a side-by-side compare ----
+  const LANE = ['#4fc1ff', '#c586c0', '#dcdcaa', '#4ec9b0', '#ce9178', '#f48771']
+  const graphHtml = (g) => [...g].map((ch, i) => {
+    const color = LANE[Math.floor(i / 2) % LANE.length]
+    if (ch === '*') return `<b class="gg-dot" style="color:${color}">●</b>`
+    if (ch === ' ') return ' '
+    return `<span style="color:${color}">${esc(ch)}</span>`
+  }).join('')
+  const STATUS = { A: ['added', 'da'], M: ['modified', ''], D: ['deleted', 'dd'], R: ['renamed', 'dc'], C: ['copied', 'dc'] }
+  api.views.registerEditor({
+    id: 'history', title: 'Git History', icon: '◉',
+    render(el) {
+      let lines = [], open = null, detail = null, all = false, skip = 0, more = false, forProject = '', seq = 0
+      const load = async (append = false) => {
+        const p = api.storage.get('historyProject') ?? project
+        if (!p) { el.innerHTML = '<div class="wb-empty">Pick a project first.</div>'; return }
+        const my = ++seq // a newer load wins; an older reply is dropped (no doubled list)
+        const from = append ? skip : 0
+        forProject = p
+        try {
+          const r = await api.server(`/graph?project=${encodeURIComponent(p)}&skip=${from}&all=${all ? 1 : 0}`)
+          if (my !== seq) return
+          if (!append) { lines = []; skip = 0 }
+          lines = lines.concat(r.lines); more = r.more; skip += r.lines.filter((l) => l.hash).length
+        } catch (e) { el.innerHTML = `<div class="wb-empty">${esc(e.message)}</div>`; return }
+        const want = api.storage.get('historyOpen')
+        if (want && !append) { api.storage.set('historyOpen', null); await select(want) } else draw()
+      }
+      const select = async (hash) => {
+        if (open === hash) { open = null; detail = null; draw(); return }
+        open = hash; detail = null; draw()
+        try { detail = await api.server(`/show?project=${encodeURIComponent(forProject)}&hash=${encodeURIComponent(hash)}`) } catch (e) { detail = { error: e.message } }
+        draw()
+      }
+      const draw = () => {
+        const commits = lines.filter((l) => l.hash).length
+        el.innerHTML = `<div class="gh"><div class="gh-head"><b>${esc(forProject)}</b><span class="tdim">${commits} commits shown</span>
+          <label class="tdim"><input type="checkbox" data-all ${all ? 'checked' : ''}> all branches</label><button class="sb-btn" data-reload>⟳</button></div>
+          <div class="gh-list">${lines.map((l) => {
+            if (!l.hash) return `<div class="gh-row gh-only"><span class="gh-g">${graphHtml(l.graph)}</span></div>`
+            const refs = l.refs.map((r) => `<span class="gh-ref ${r.startsWith('HEAD') ? 'head' : r.startsWith('tag:') ? 'tag' : r.includes('/') ? 'remote' : ''}">${esc(r.replace('HEAD -> ', '⮕ '))}</span>`).join('')
+            const row = `<div class="gh-row ${open === l.hash ? 'on' : ''}" data-hash="${esc(l.hash)}"><span class="gh-g">${graphHtml(l.graph)}</span><span class="gh-s">${refs}${esc(l.subject)}</span><span class="tdim gh-a">${esc(l.author)}</span><span class="tdim gh-w">${esc(l.when)}</span><code class="tdim">${esc(l.hash)}</code></div>`
+            if (open !== l.hash) return row
+            const d = detail
+            const body = !d ? '<div class="tdim">Loading…</div>' : d.error ? `<div class="bad">${esc(d.error)}</div>`
+              : `<pre class="gh-msg">${esc(d.message)}</pre><div class="tdim">${esc(d.author)} · ${esc(new Date(d.date).toLocaleString())} · ${d.files.length} files${d.parents.length > 1 ? ' · merge (compared with the first parent)' : ''}</div>
+                 <div class="gh-files">${d.files.map((f) => `<button class="gh-file" data-gh-file="${esc(f.path)}" data-from="${esc(f.from ?? '')}" title="Compare with the version before this commit"><span class="gh-st ${STATUS[f.status]?.[1] ?? ''}">${esc(f.status)}</span>${esc(f.path)}${f.from ? ` <span class="tdim">← ${esc(f.from)}</span>` : ''}</button>`).join('')}</div>`
+            return row + `<div class="gh-detail">${body}</div>`
+          }).join('') || '<div class="wb-empty">No commits (or not a git repository).</div>'}
+          ${more ? '<button class="sb-btn gh-more" data-more>Load more…</button>' : ''}</div></div>`
+      }
+      el.addEventListener('click', (e) => {
+        const t = e.target
+        if (t.closest('[data-reload]')) { void load(); return }
+        if (t.closest('[data-more]')) { void load(true); return }
+        const f = t.closest('[data-gh-file]')
+        if (f && detail && !detail.error) {
+          const short = detail.hash.slice(0, 7)
+          api.workspace.compareRefs(forProject, f.dataset.ghFile,
+            { ref: `${detail.hash}^`, label: `Before ${short}`, path: f.dataset.from || undefined },
+            { ref: detail.hash, label: `${short} · ${detail.message.split('\n')[0].slice(0, 60)}` })
+          return
+        }
+        const h = t.closest('[data-hash]')
+        if (h) void select(h.dataset.hash)
+      })
+      el.addEventListener('change', (e) => { if (e.target.matches('[data-all]')) { all = e.target.checked; void load() } })
+      api.events.on('git:history', () => void load())
+      void load()
+    },
+  })
+  const showHistory = (hash) => {
+    if (!project) { api.notify('Pick a project first', 'warn'); return }
+    api.storage.set('historyProject', project)
+    api.storage.set('historyOpen', hash ?? null)
+    api.views.openEditor('history', project)
+    api.events.emit('history')
+  }
+
+  api.commands.register({ id: 'git.history', title: 'Git: Show History (commit graph)', key: 'Ctrl+Alt+H', run: () => showHistory() })
   api.commands.register({ id: 'git.show', title: 'Git: Show Source Control', key: 'Ctrl+Shift+G', run: () => api.views.showSidebar('scm') })
   api.commands.register({ id: 'git.refresh', title: 'Git: Refresh', run: () => void refresh() })
   api.commands.register({ id: 'git.pull', title: 'Git: Pull', run: () => void act('/pull', {}, 'Pull') })
@@ -145,7 +227,27 @@ export function activate(api) {
     .git-acts button, .git-h { background: none; border: 0; color: var(--text-primary); cursor: pointer; padding: 0 3px; font-size: 13px; }
     .git-h { margin-left: auto; }
     .git-code { width: 14px; text-align: center; font-size: 12px; }
-    .git-log { display: flex; gap: 6px; padding: 2px 10px 2px 20px; white-space: nowrap; overflow: hidden; } .git-log span:first-child { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+    .git-log { display: flex; gap: 6px; padding: 2px 10px 2px 20px; white-space: nowrap; overflow: hidden; cursor: pointer; } .git-log:hover { background: var(--bg-hover); }
+    .gh { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; }
+    .gh-head { display: flex; gap: 12px; align-items: center; padding: 6px 14px; border-bottom: 1px solid var(--border); } .gh-head .sb-btn { margin-left: auto; }
+    .gh-list { flex: 1; overflow: auto; padding: 4px 0; }
+    .gh-row { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 24px; white-space: nowrap; cursor: pointer; font-size: 13px; }
+    .gh-row:hover { background: var(--bg-hover); } .gh-row.on { background: var(--bg-selected, var(--bg-hover)); }
+    .gh-only { cursor: default; } .gh-only:hover { background: none; }
+    .gh-g { font: 13px/24px var(--font-mono); white-space: pre; flex-shrink: 0; }
+    .gh-dot { font-size: 11px; }
+    .gh-s { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-bright); }
+    .gh-a { width: 120px; overflow: hidden; text-overflow: ellipsis; } .gh-w { width: 110px; text-align: right; }
+    .gh-ref { display: inline-block; font-size: 11px; padding: 0 6px; margin-right: 6px; border-radius: 9px; border: 1px solid var(--border); color: var(--text-primary); }
+    .gh-ref.head { border-color: var(--accent); color: var(--accent); } .gh-ref.remote { color: #c586c0; } .gh-ref.tag { color: #dcdcaa; }
+    .gh-detail { margin: 2px 14px 8px 40px; padding: 8px 12px; border-left: 2px solid var(--accent); background: var(--bg-card); }
+    .gh-msg { margin: 0 0 6px; white-space: pre-wrap; font: 13px var(--font-ui); color: var(--text-bright); }
+    .gh-files { display: flex; flex-direction: column; margin-top: 6px; }
+    .gh-file { display: flex; gap: 8px; background: none; border: 0; color: var(--text-primary); text-align: left; padding: 2px 4px; cursor: pointer; font: 12.5px var(--font-mono); }
+    .gh-file:hover { background: var(--bg-hover); }
+    .gh-st { width: 14px; font-weight: 600; } .gh-st.da { color: #73c991; } .gh-st.dd { color: #f48771; } .gh-st.dc { color: #4fc1ff; } .gh-st:not(.da):not(.dd):not(.dc) { color: #e2c08d; }
+    .gh-more { margin: 8px 14px; }
+     .git-log span:first-child { overflow: hidden; text-overflow: ellipsis; flex: 1; }
     .git-diff { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; }
     .git-diff-h { display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); } .git-diff-h .sb-btn { margin-left: auto; }
     .git-diff pre { margin: 0; padding: 8px 0; overflow: auto; flex: 1; font: 13px/1.5 var(--font-mono); }

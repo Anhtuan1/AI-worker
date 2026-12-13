@@ -9,3 +9,5 @@ Adds a **Source Control** view to the activity bar (Ctrl+Shift+G).
 - Shows the branch in the status bar.
 
 Committing, pulling and pushing work only from this computer.
+
+**History** (Ctrl+Alt+H, or ◉ Graph in the view): the project's commit graph with branches and tags. Click a commit to see its message and changed files; click a file to compare it with the version before that commit.

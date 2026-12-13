@@ -49,6 +49,33 @@ export function activate(ctx) {
     const out = await git(dir(req), ['log', '-n', '30', '--pretty=format:%h%x1f%an%x1f%ar%x1f%s']).catch(() => '')
     return { commits: out.split('\n').filter(Boolean).map((l) => { const [hash, author, when, subject] = l.split('\x1f'); return { hash, author, when, subject } }) }
   }))
+  // History graph: `git log --graph` lines; commit lines carry hash, author, date, refs and subject
+  r.get('/graph', wrap(async (req) => {
+    const skip = Math.max(0, Number(req.query.skip) || 0)
+    const all = req.query.all === '1'
+    const out = await git(dir(req), ['log', '--graph', '--date-order', '-n', '150', `--skip=${skip}`, ...(all ? ['--all'] : []), '--pretty=format:\x1e%h\x1f%an\x1f%ar\x1f%D\x1f%s']).catch(() => '')
+    const lines = out.split('\n').filter(Boolean).map((l) => {
+      const i = l.indexOf('\x1e')
+      if (i < 0) return { graph: l }
+      const [hash, author, when, refs, subject] = l.slice(i + 1).split('\x1f')
+      return { graph: l.slice(0, i), hash, author, when, refs: refs ? refs.split(', ') : [], subject }
+    })
+    return { lines, more: lines.filter((l) => l.hash).length >= 150 }
+  }))
+  // One commit: message and the files it changed (status A/M/D/R)
+  r.get('/show', wrap(async (req) => {
+    const hash = String(req.query.hash ?? '')
+    if (!/^[0-9a-f]{4,40}$/i.test(hash)) throw new Error('Bad commit')
+    const cwd = dir(req)
+    const head = await git(cwd, ['show', '-s', '--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%P%x1f%B', hash])
+    const [full, author, email, date, parents, ...msg] = head.split('\x1f')
+    const names = await git(cwd, ['show', '--format=', '--name-status', '-M', '--first-parent', hash]).catch(() => '')
+    const files = names.split('\n').filter(Boolean).map((l) => {
+      const [st, a, b] = l.split('\t')
+      return b ? { status: st[0], path: b, from: a } : { status: st[0], path: a }
+    })
+    return { hash: full, author, email, date, parents: parents.trim().split(' ').filter(Boolean), message: msg.join('\x1f').trim(), files }
+  }))
   r.post('/stage', wrap(async (req, res) => { if (!local(req, res)) return; const paths = req.body.paths ?? []; await git(dir(req), ['add', '-A', '--', ...(paths.length ? paths : ['.'])]); return { ok: true } }))
   r.post('/unstage', wrap(async (req, res) => { if (!local(req, res)) return; const paths = req.body.paths ?? []; await git(dir(req), ['reset', '-q', 'HEAD', '--', ...(paths.length ? paths : ['.'])]).catch(() => git(dir(req), ['rm', '--cached', '-r', '-q', '--', ...paths])); return { ok: true } }))
   r.post('/commit', wrap(async (req, res) => {

@@ -43,6 +43,14 @@ export async function compareWithVersion(project: string, path: string, ref: str
   } catch (e) { notify((e as Error).message, 'warn', { source: 'Compare' }) }
 }
 
+/** Compare two committed versions (e.g. "abc123^" against "abc123"). A side where the file does not exist shows empty. */
+export async function compareRefs(project: string, path: string, left: { ref: string; label: string; path?: string }, right: { ref: string; label: string }): Promise<void> {
+  const enc = encodeURIComponent
+  const get = (p: string, ref: string) => api<{ content: string }>(`/api/projects/${enc(project)}/version?path=${enc(p)}&ref=${enc(ref)}`).then((r) => r.content).catch(() => '')
+  const [a, b] = await Promise.all([get(left.path ?? path, left.ref), get(path, right.ref)])
+  openCompare({ project, path, left: { label: left.label, content: a }, right: { label: right.label, content: b } })
+}
+
 export function registerDiff(): void {
   reg.editor({
     id: 'core.diff', title: 'Compare', icon: '⇆',

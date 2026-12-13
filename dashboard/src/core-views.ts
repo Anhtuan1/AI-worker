@@ -3,6 +3,7 @@
 // Keyboard Shortcuts, Preferences and Extension details (editor).
 import { api, apiBase, esc } from './api.js'
 import { markdown } from './markdown.js'
+import { splitFileRefs } from './filerefs.js'
 import { reg, host, notify, plugins, syncPlugins, applyTheme, currentTheme, prefs, setPrefs, parseProblems, setProblems, type PluginInfo, type Prefs } from './ext.js'
 
 const SVG = {
@@ -181,7 +182,7 @@ export function registerExtensions(): void {
 }
 
 // ================= Terminal (real shells in project folders; several sessions) =================
-interface TermSession { id: number; project: string; el: HTMLElement; out: HTMLElement; input: HTMLInputElement; sel: HTMLSelectElement; job: string | null; title: string }
+interface TermSession { id: number; project: string; el: HTMLElement; out: HTMLElement; input: HTMLInputElement; sel: HTMLSelectElement; job: string | null; title: string; pend: string; pendTimer: number }
 export function registerTerminal(): void {
   reg.panel({
     id: 'shell', title: 'TERMINAL',
@@ -199,6 +200,27 @@ export function registerTerminal(): void {
           + '<button class="tl-new" data-term-new title="New terminal (Ctrl+Shift+`)">＋ New</button>'
       }
       const write = (t: TermSession, s: string, cls = '') => { const span = document.createElement('span'); if (cls) span.className = cls; span.textContent = s; const follow = t.out.scrollHeight - t.out.scrollTop - t.out.clientHeight < 40; t.out.append(span); if (follow) t.out.scrollTop = t.out.scrollHeight }
+      /** Program output: whole lines are written with file references as links; a partial line waits briefly for the rest. */
+      const out = (t: TermSession, s: string, flush = false) => {
+        t.pend += s
+        clearTimeout(t.pendTimer)
+        const cut = flush ? t.pend.length : t.pend.lastIndexOf('\n') + 1
+        if (cut > 0) {
+          const chunk = t.pend.slice(0, cut); t.pend = t.pend.slice(cut)
+          const root = host.projects().find((p) => p.name === t.project)?.path ?? ''
+          const follow = t.out.scrollHeight - t.out.scrollTop - t.out.clientHeight < 40
+          for (const part of splitFileRefs(chunk, root)) {
+            if (!part.path) { t.out.append(part.text); continue }
+            const a = document.createElement('a')
+            a.className = 'flink'; a.textContent = part.text
+            a.dataset.flink = `${t.project}|${part.path}|${part.line ?? ''}`
+            a.title = `Open ${part.path}${part.line ? ` at line ${part.line}` : ''} (click)`
+            t.out.append(a)
+          }
+          if (follow) t.out.scrollTop = t.out.scrollHeight
+        }
+        if (t.pend) t.pendTimer = window.setTimeout(() => out(t, '', true), 120)
+      }
       const focus = (t: TermSession) => { active = t; for (const x of sessions) x.el.hidden = x !== t; drawList(); setTimeout(() => t.input.focus(), 0) }
       const create = (project = host.currentProject() ?? host.projects()[0]?.name ?? ''): TermSession => {
         const box = document.createElement('div')
@@ -208,7 +230,7 @@ export function registerTerminal(): void {
           <span class="term-ps">PS&gt;</span><input class="term-cmd" spellcheck="false" autocomplete="off" placeholder="Type a command and press Enter (runs in the project folder; Ctrl+C stops it)">
           <button class="sb-btn" data-clear title="Clear">⌫</button></div>`
         host$.append(box)
-        const t: TermSession = { id: nextId++, project, el: box, out: box.querySelector('.term-out')!, input: box.querySelector('.term-cmd')!, sel: box.querySelector('.term-proj')!, job: null, title: project || 'terminal' }
+        const t: TermSession = { id: nextId++, project, el: box, out: box.querySelector('.term-out')!, input: box.querySelector('.term-cmd')!, sel: box.querySelector('.term-proj')!, job: null, title: project || 'terminal', pend: '', pendTimer: 0 }
         sessions.push(t)
         write(t, `Terminal ${t.id} — commands run in the selected project folder on this computer (PowerShell on Windows).\n`, 'term-dim')
         t.input.addEventListener('keydown', (e) => {
@@ -220,7 +242,11 @@ export function registerTerminal(): void {
         })
         t.sel.addEventListener('change', () => { t.project = t.sel.value; t.title = t.project; drawList() })
         box.querySelector('[data-clear]')!.addEventListener('click', () => t.out.replaceChildren())
-        box.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('select, button, .term-probs') && !window.getSelection()?.toString()) t.input.focus() })
+        box.addEventListener('click', (e) => {
+          const fl = (e.target as HTMLElement).closest<HTMLElement>('[data-flink]')?.dataset.flink
+          if (fl) { const [p, path, line] = fl.split('|'); host.openFile(p, path, line ? Number(line) : undefined); return }
+        })
+        box.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('select, button, .term-probs, [data-flink]') && !window.getSelection()?.toString()) t.input.focus() })
         focus(t)
         return t
       }
@@ -249,9 +275,10 @@ export function registerTerminal(): void {
             const text = dec.decode(value, { stream: true })
             all += text
             const i = text.indexOf('\u0000exit:')
-            if (i >= 0) { write(t, text.slice(0, i)); const code = text.slice(i + 6).trim(); write(t, `[exit ${code}]\n`, code === '0' ? 'term-dim' : 'bad') } else write(t, text)
+            if (i >= 0) { out(t, text.slice(0, i), true); const code = text.slice(i + 6).trim(); write(t, `[exit ${code}]\n`, code === '0' ? 'term-dim' : 'bad') } else out(t, text)
           }
         } catch (e) { write(t, `\n${(e as Error).message}\n`, 'bad') }
+        out(t, '', true)
         t.job = null; t.title = ranIn; drawList()
         // compiler / linter errors → Problems panel, and clickable here
         const root = host.projects().find((p) => p.name === ranIn)?.path ?? ''

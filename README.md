@@ -230,6 +230,9 @@ Writing files and running commands work only from this computer. A signed-in pho
 - **Format on save**: turn it on in Preferences.
 - **Timeline**: under Explorer, every git commit of the open file plus the versions kept before each save or replace. Click one to compare it with the file now, and **↶ Restore** it if you want it back.
 - **Compare**: side-by-side view that hides unchanged lines. Open it from the command palette (*Compare with HEAD*, *Compare Unsaved Changes with Saved File*) or from a run's delivered file (**⇆ Compare in editor**).
+- **Clickable paths**: file paths in terminal output (`src/a.ts:12:3`, `C:\proj\x.php(40)`) are links that open the file at that line.
+- **Right editor group tabs**: Ctrl+\ adds files to the right group; each has its own tab (middle-click closes).
+- **Git history** (Git plugin, Ctrl+Alt+H): commit graph with branches and tags. Click a commit for its files; click a file to compare it with the version before.
 - **Welcome**: the home page shows start actions, recently opened files and the keys worth knowing.
 
 #### Extensions (plugins)
