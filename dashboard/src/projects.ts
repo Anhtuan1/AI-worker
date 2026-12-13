@@ -7,7 +7,7 @@ import { api, esc, type BacklogItem, type ControlProject, type Pack, type Provid
 const RISK: Record<string, [string, string]> = { low: ['Low risk', 'ok'], medium: ['Medium risk', 'warn'], high: ['High risk', 'bad'] }
 const BSTATE: Record<BacklogItem['status'], [string, string]> = {
   proposed: ['Proposed', 'warn'], approved: ['Approved, waiting', 'run'], queued: ['● In progress', 'run'],
-  done: ['✓ Xong', 'ok'], failed: ['✗ Not done', 'bad'], rejected: ['Dropped', 'warn'],
+  done: ['✓ Done', 'ok'], failed: ['✗ Not done', 'bad'], rejected: ['Dropped', 'warn'],
 }
 
 export class Projects {

@@ -13,3 +13,7 @@ export { verifyHubSignature, parseGithubEvent, parseJiraEvent, parseFigmaEvent }
 export type { DashboardServer, DashboardServerOptions } from './server.js'
 export type { NotificationDraft } from './webhooks.js'
 export { RemoteAccess, isTailnet, viaTailnet, tailscaleInfo } from './remote.js'
+export { mountWorkspace, inside } from './workspace.js'
+export { mountPlugins, findBundledPlugins } from './plugins.js'
+export type { PluginManifest, PluginInfo } from './plugins.js'
+export { mountEditorTools, detectTasks, extractCode } from './editor-tools.js'

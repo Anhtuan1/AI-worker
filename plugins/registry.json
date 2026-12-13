@@ -1,0 +1,4 @@
+{
+  "about": "Extension catalog shown in the dashboard's Extensions view. Folders next to this file are bundled plugins (installed with one click). Add entries below to list plugins that live elsewhere: source can be a .zip URL or a git URL.",
+  "plugins": []
+}

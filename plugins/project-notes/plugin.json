@@ -1,0 +1,10 @@
+{
+  "id": "project-notes",
+  "name": "Project Notes",
+  "version": "1.0.0",
+  "description": "A scratchpad per project, saved in the project's .ai-worker/notes.md, with a Markdown preview. Send a note to the team as a task in one click.",
+  "author": "AI-Worker",
+  "icon": "🗒",
+  "main": "main.js",
+  "categories": ["Other"]
+}

@@ -23,7 +23,9 @@ export class WsClient {
       } catch { /* ignore malformed */ }
     }
 
+    this.ws.onopen = () => this.statusHandlers.forEach((h) => h(true))
     this.ws.onclose = () => {
+      this.statusHandlers.forEach((h) => h(false))
       setTimeout(() => this.connect(), this.reconnectDelay)
     }
 
@@ -31,6 +33,10 @@ export class WsClient {
       this.ws?.close()
     }
   }
+
+  private statusHandlers = new Set<(connected: boolean) => void>()
+  /** Connected / disconnected, for the status bar */
+  onStatus(h: (connected: boolean) => void): void { this.statusHandlers.add(h) }
 
   on(type: string, handler: Handler): () => void {
     if (!this.handlers.has(type)) this.handlers.set(type, new Set())

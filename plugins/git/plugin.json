@@ -1,0 +1,11 @@
+{
+  "id": "git",
+  "name": "Git — Source Control",
+  "version": "1.0.0",
+  "description": "See what changed in each project, view diffs, stage, commit, pull and push — like VS Code's Source Control view.",
+  "author": "AI-Worker",
+  "icon": "🔀",
+  "main": "main.js",
+  "server": "server.mjs",
+  "categories": ["SCM"]
+}

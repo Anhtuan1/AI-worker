@@ -82,5 +82,5 @@ export function runBadge(r: Pick<RunInfo, 'status' | 'verdict'> & { trade?: stri
   if (r.trade === 'deploy') return r.verdict === 'approved' ? { text: '✓ Deployed', cls: 'ok' } : { text: '✗ Deploy failed', cls: 'bad' }
   if (r.verdict === 'approved') return { text: '✓ Reviewer approved', cls: 'ok' }
   if (r.verdict === 'rejected') return { text: '✗ Reviewer rejected', cls: 'bad' }
-  return { text: '✓ Xong', cls: 'ok' }
+  return { text: '✓ Done', cls: 'ok' }
 }

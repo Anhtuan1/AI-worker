@@ -141,6 +141,85 @@ The dashboard is organised **per project**.
 
 The URL keeps your place: `#/p/<project>/<tab>`.
 
+### Workbench layout (VS Code / Antigravity style)
+
+| Area | What it holds |
+|---|---|
+| Title bar | Command center (search projects, runs, commands), run status with pause/stop, always-on switch, layout toggles |
+| Activity bar (left) | Explorer · Runs · Improvement loop · Library; Agent and Settings at the bottom |
+| Side bar | Explorer: project tree (views, team agents) and open editors. Runs: running / waiting / queued / recent. Loop: per-project always-on switches and "Run one cycle". Library: agents, skills |
+| Editor | Every view opens as a closable tab, with breadcrumbs and quick buttons for the project's views |
+| Panel (bottom) | Terminal (each agent's output), Output (detailed log), Problems (failed or rejected runs), Queue |
+| Agent panel (right) | Composer: pick project and team, type the work, Enter sends it. Then questions, approvals, notifications, run history |
+| Status bar | Connection, current project, running / max, waiting approvals, problems, always-on |
+
+Shortcuts:
+
+| Keys | What they do |
+|---|---|
+| `Ctrl+Shift+P` / `F1` | Commands |
+| `Ctrl+P` | Go to file (type `>` for commands) |
+| `Ctrl+Shift+F` | Search in files |
+| `Ctrl+Shift+X` | Extensions |
+| `Ctrl+Shift+G` | Source Control (Git extension) |
+| `` Ctrl+` `` | Terminal |
+| `Ctrl+S` / `Ctrl+K S` | Save / save all |
+| `Ctrl+G` | Go to line |
+| `Alt+Z` | Word wrap |
+| `Ctrl+B` / `Ctrl+J` / `Ctrl+Alt+B` | Side bar / panel / agent panel |
+| `Ctrl+K Ctrl+T` | Color theme |
+| `Ctrl+K Z` | Zen mode |
+| `Ctrl+K Ctrl+S` | All shortcuts |
+| `Ctrl+Shift+E` / `Ctrl+Shift+R` | Explorer / runs |
+| `Ctrl+Shift+N` | New task |
+| `Ctrl+1…6` | Project views |
+| `Ctrl+PageUp/PageDown` | Switch tabs |
+| `Alt+W` | Close tab |
+| `Ctrl+,` | Settings |
+
+Layout:
+
+- Drag the edges of the side bar, panel and agent panel to resize them; double-click an edge to reset it.
+- The layout and open tabs are remembered.
+- On a phone, the activity bar moves to the bottom, and the side bar and agent panel open as drawers.
+
+#### Editor, files, search, terminal
+
+- **Files**: under each project in the Explorer.
+  - Right-click for new file or folder, rename, delete, copy path, open in terminal, or ask the AI team about a file.
+  - Delete moves the file to `<project>/.ai-worker/trash/`; nothing is really deleted.
+- **Editor**: CodeMirror, with syntax colors for TS/JS, PHP, Python, HTML, CSS, JSON and Markdown.
+  - `●` on a tab marks unsaved changes.
+  - Each save keeps the previous version in `~/.ai-worker/file-history/`.
+  - If an agent changed the file after you opened it, saving asks first (overwrite or reload).
+  - Files with no unsaved edits reload by themselves after a run.
+  - Images show as a preview.
+- **Search** (`Ctrl+Shift+F`): case, whole word, regex and *files to include*. Skips `node_modules`, `dist`, `.git` and the like.
+- **Terminal** (panel → TERMINAL): runs a command in the selected project folder (PowerShell on Windows).
+  - Output streams live; `Ctrl+C` stops the command; ↑/↓ browse the history.
+- **Preferences** (⚙ → Preferences): theme, zoom, font size, tab size, word wrap, line numbers, auto save.
+
+Writing files and running commands work only from this computer. A signed-in phone can read but not change anything.
+
+#### Extensions (plugins)
+
+The Extensions view (`Ctrl+Shift+X`) installs plugins from three places:
+
+- The bundled catalog in [`plugins/`](plugins/):
+  - **Git — Source Control**
+  - **TODO Tree**
+  - **Theme Pack**
+  - **Project Notes**
+- A folder on this computer.
+- A `.zip` URL or a git URL.
+
+A plugin can add side bar views, editor tabs, panel tabs, commands, status bar items, color themes, and its own server routes. See [plugins/README.md](plugins/README.md) to write one.
+
+Installed plugins are kept in `~/.ai-worker/plugins/`.
+
+
+**∞ Improvement loop** (activity bar, or `#/loop`) shows the always-on cycle — Discover → Propose → Build → Review → Learn → again — with each project's switch, mode, today's runs, recent loop activity and **▶ Run one cycle now**. A project whose folder is AI-Worker itself is marked **self**: add AI-Worker as a project and turn its loop on to let the system keep proposing improvements to itself (propose mode: you approve each one).
+
 Inside a project, the tabs from earlier versions are still available:
 - *Results*: diff, **Apply**, **⬆ Deploy**, **↪ Follow up**.
 - *Workflow & Agent* (under ⚙️ Project settings): workflow library, starter tasks, allowed commands.

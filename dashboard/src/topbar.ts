@@ -55,7 +55,7 @@ export class Topbar {
   }
 }
 
-const LABEL: Record<string, string> = { idle: 'Ready', running: 'Running', paused: 'Paused', done: 'Xong', error: 'Stopped / error' }
+const LABEL: Record<string, string> = { idle: 'Ready', running: 'Running', paused: 'Paused', done: 'Done', error: 'Stopped / error' }
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')

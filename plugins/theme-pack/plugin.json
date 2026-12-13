@@ -1,0 +1,124 @@
+{
+  "id": "theme-pack",
+  "name": "Theme Pack",
+  "version": "1.0.0",
+  "description": "Five extra color themes: Monokai, Solarized Dark, Nord, Dracula-like Night and Light Modern. No code — colors only.",
+  "author": "AI-Worker",
+  "icon": "🎨",
+  "categories": [
+    "Themes"
+  ],
+  "contributes": {
+    "themes": [
+      {
+        "id": "monokai",
+        "label": "Monokai",
+        "type": "dark",
+        "vars": {
+          "--bg-deep": "#272822",
+          "--bg-panel": "#1e1f1c",
+          "--bg-card": "#3e3d32",
+          "--bg-hover": "#3e3d32",
+          "--border": "#414339",
+          "--accent": "#a6e22e",
+          "--sel": "#49483e",
+          "--text-primary": "#f8f8f2",
+          "--text-secondary": "#cfcfc2",
+          "--text-dim": "#90908a",
+          "--input-bg": "#3e3d32",
+          "--widget-bg": "#1e1f1c",
+          "--text-bright": "#f8f8f2"
+        }
+      },
+      {
+        "id": "solarized-dark",
+        "label": "Solarized Dark",
+        "type": "dark",
+        "vars": {
+          "--bg-deep": "#002b36",
+          "--bg-panel": "#00212b",
+          "--bg-card": "#073642",
+          "--bg-hover": "#073642",
+          "--border": "#0b4553",
+          "--accent": "#268bd2",
+          "--sel": "#274642",
+          "--text-primary": "#93a1a1",
+          "--text-secondary": "#839496",
+          "--text-dim": "#586e75",
+          "--input-bg": "#073642",
+          "--widget-bg": "#00212b",
+          "--text-bright": "#93a1a1"
+        }
+      },
+      {
+        "id": "nord",
+        "label": "Nord",
+        "type": "dark",
+        "vars": {
+          "--bg-deep": "#2e3440",
+          "--bg-panel": "#272c36",
+          "--bg-card": "#3b4252",
+          "--bg-hover": "#3b4252",
+          "--border": "#3b4252",
+          "--accent": "#88c0d0",
+          "--sel": "#434c5e",
+          "--text-primary": "#d8dee9",
+          "--text-secondary": "#c0c8d6",
+          "--text-dim": "#7b88a1",
+          "--input-bg": "#3b4252",
+          "--widget-bg": "#272c36",
+          "--text-bright": "#d8dee9"
+        }
+      },
+      {
+        "id": "night",
+        "label": "Night (Dracula-like)",
+        "type": "dark",
+        "vars": {
+          "--bg-deep": "#282a36",
+          "--bg-panel": "#21222c",
+          "--bg-card": "#343746",
+          "--bg-hover": "#343746",
+          "--border": "#191a21",
+          "--accent": "#bd93f9",
+          "--sel": "#44475a",
+          "--text-primary": "#f8f8f2",
+          "--text-secondary": "#d6d6d0",
+          "--text-dim": "#6272a4",
+          "--input-bg": "#343746",
+          "--widget-bg": "#21222c",
+          "--text-bright": "#f8f8f2"
+        }
+      },
+      {
+        "id": "light-modern",
+        "label": "Light Modern",
+        "type": "light",
+        "vars": {
+          "--bg-deep": "#ffffff",
+          "--bg-panel": "#f8f8f8",
+          "--bg-card": "#f3f3f3",
+          "--bg-hover": "#e8e8e8",
+          "--border": "#e5e5e5",
+          "--border-dim": "#eeeeee",
+          "--accent": "#005fb8",
+          "--sel": "#cce4f7",
+          "--sel-dim": "#e4e6f1",
+          "--text-primary": "#3b3b3b",
+          "--text-secondary": "#555555",
+          "--text-dim": "#767676",
+          "--text-bright": "#1f1f1f",
+          "--input-bg": "#ffffff",
+          "--input-border": "#cecece",
+          "--widget-bg": "#ffffff",
+          "--widget-border": "#d0d0d0",
+          "--card-border": "#e5e5e5",
+          "--green": "#388a34",
+          "--cyan": "#0070a8",
+          "--blue": "#005fb8"
+        },
+        "css": "html[data-theme=light-modern] #activitybar, html[data-theme=light-modern] #titlebar, html[data-theme=light-modern] #statusbar { background: #f8f8f8; } html[data-theme=light-modern] .ab-item { color: #616161; } html[data-theme=light-modern] .ab-item.active, html[data-theme=light-modern] .ab-item:hover { color: #1f1f1f; } html[data-theme=light-modern] #statusbar { color: #3b3b3b; border-top: 1px solid #e5e5e5; } html[data-theme=light-modern] .sb-btn:not(.primary) { background: #e5e5e5; border-color: #d0d0d0; color: #3b3b3b; } html[data-theme=light-modern] .pal-box, html[data-theme=light-modern] #ctx-menu, html[data-theme=light-modern] .toast { box-shadow: 0 4px 16px #0003; } html[data-theme=light-modern] ::-webkit-scrollbar-thumb { background-color: #64646466; }"
+      }
+    ]
+  }
+}

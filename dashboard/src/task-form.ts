@@ -199,6 +199,6 @@ export class TaskForm {
 }
 
 const QSTATE: Record<QueueItem['status'], [string, string]> = {
-  queued: ['Queued', 'warn'], waiting: ['Waiting for you', 'warn'], running: ['● Running', 'run'], done: ['✓ Xong', 'ok'],
+  queued: ['Queued', 'warn'], waiting: ['Waiting for you', 'warn'], running: ['● Running', 'run'], done: ['✓ Done', 'ok'],
   failed: ['✗ Error', 'bad'], skipped: ['Skipped', 'warn'], cancelled: ['Cancelled', 'warn'],
 }

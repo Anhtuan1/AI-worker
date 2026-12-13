@@ -9,6 +9,9 @@ import { answerQuestion, listPendingQuestions, NotificationStore, integrationSta
 import type { PipelineEngine } from '@ai-worker/pipeline-engine'
 import type { Request, Response } from 'express'
 import { mountControl, isSafeRequest, isLocalRequest, isLocalOrigin, setRemoteCheck, type RunControl } from './control.js'
+import { mountWorkspace } from './workspace.js'
+import { mountPlugins } from './plugins.js'
+import { mountEditorTools } from './editor-tools.js'
 import { RemoteAccess, viaTailnet, tailscaleInfo, COOKIE, LOGIN_PAGE } from './remote.js'
 import { join, dirname } from 'path'
 import { DB_PATH } from '@ai-worker/shared'
@@ -36,6 +39,8 @@ export interface DashboardServerOptions {
   settingsFile?: string
   /** Remote access (Tailscale) settings and signed-in devices (default ~/.ai-worker/remote.json) */
   remoteFile?: string
+  /** Installed plugins (default ~/.ai-worker/plugins) */
+  pluginsDir?: string
 }
 
 export function createDashboardServer(
@@ -235,6 +240,12 @@ export function createDashboardServer(
     ? mountControl(app, engine, options.control, { broadcast: (m) => broadcaster.broadcast(m), attach: (e, key) => broadcaster.attach(e, key) },
       { queueFile: options.queueFile, settingsFile: options.settingsFile, port })
     : undefined
+
+  // Editor workspace (files, search, terminal) and plugins — before the SPA fallback
+  const wsProjects = () => options.control?.projects() ?? []
+  mountWorkspace(app, wsProjects)
+  mountEditorTools(app, wsProjects, options.control?.ask ? (p, prompt, tier) => options.control!.ask!(p, prompt, tier) : undefined)
+  mountPlugins(app, wsProjects, { dir: options.pluginsDir, broadcast: (m) => broadcaster.broadcast(m) })
 
   // Serve built dashboard if staticDir provided (SPA fallback must come AFTER REST routes)
   if (staticDir) {

@@ -52,7 +52,7 @@ export class Canvas {
 
   private render(state: DashboardState): void {
     if (!state.pipeline) {
-      this.el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#1a1a3e;font-family:monospace;font-size:13px;">No pipeline running</div>'
+      this.el.innerHTML = '<div class="wb-empty" style="display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;height:100%"><b style="font-size:15px;color:var(--text-primary)">Nothing is running</b><span>Give the team a task in the agent panel (Ctrl+Alt+B) or the New task tab; the agents and their output appear here and in the Terminal panel.</span></div>'
       return
     }
 

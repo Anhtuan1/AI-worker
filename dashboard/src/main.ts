@@ -16,6 +16,12 @@ import { WorkflowPanel } from './workflow-panel.js'
 import { SettingsTab } from './settings-tab.js'
 import { SkillsTab } from './skills-tab.js'
 import { AgentsTab } from './agents-tab.js'
+import { Shell } from './shell.js'
+import { AgentComposer } from './agent-composer.js'
+import { LoopPage } from './loop-page.js'
+import { FileEditors } from './editor.js'
+import { reg, host, syncPlugins, applyTheme, applyPrefs, currentTheme, notify, prefs } from './ext.js'
+import { registerSearch, registerExtensions, registerTerminal, registerPages } from './core-views.js'
 import { apiBase, api, esc, type ControlProject, type QueueItem, type Settings } from './api.js'
 import { colorOf } from './agent-style.js'
 import type { AgentId, PendingQuestion, PipelineState, TeamNotification, IntegrationStatus, ApprovalRequest } from '../../packages/shared/src/types.js'
@@ -73,9 +79,11 @@ const _sidebarRight  = new SidebarRight(document.getElementById('sidebar-right')
 // Home (project cards) → a project workspace (team, tasks, live run, results, backlog, settings).
 // The library (agent templates, skills) and global settings are separate.
 const PROJECT_TABS = [['team', '👥 Team'], ['task', '✍️ New task'], ['watch', '📺 Live'], ['results', '📦 Results'], ['backlog', '💡 Backlog'], ['psettings', '⚙️ Project settings']] as const
-const GLOBAL_TABS = [['agents', '📚 Agent library'], ['skills', '🧩 Skill'], ['settings', '⚙ Settings']] as const
+const GLOBAL_TABS = [['loop', '∞ Improvement loop'], ['agents', '📚 Agent library'], ['skills', '🧩 Skill'], ['settings', '⚙ Settings']] as const
 const ALL = ['home', 'wizard', ...PROJECT_TABS.map((t) => t[0]), ...GLOBAL_TABS.map((t) => t[0])] as const
-type Tab = typeof ALL[number]
+type Tab = typeof ALL[number] | `file:${string}` | `ext:${string}`
+const isDyn = (t: string) => t.startsWith('file:') || t.startsWith('ext:')
+const validTab = (t: string): t is Tab => ALL.includes(t as typeof ALL[number]) || isDyn(t)
 const route: { project: string | null; tab: Tab } = { project: null, tab: 'home' }
 let projectList: ControlProject[] = []
 const toolbar = document.getElementById('canvas-toolbar')!
@@ -97,22 +105,74 @@ projectSettings.onRemoved = () => { reloadProjects(); void go(null, 'home') }
 const skillsTab = new SkillsTab(document.getElementById('tab-skills')!)
 const agentsTab = new AgentsTab(document.getElementById('tab-agents')!, () => reloadProjects())
 const settingsTab = new SettingsTab(document.getElementById('tab-settings')!, (s) => { settings = s; renderExtra() })
-const results = new Results(document.getElementById('tab-results')!, (runs) => state.update({ runs }),
+const setAlwaysOn = async (on: boolean) => {
+  try { settings = await api<Settings>('/api/settings', { autopilot: on }); renderExtra(); reloadProjects() } catch (err) { alert((err as Error).message) }
+}
+// The workbench (VS Code-like shell) around every view
+// Core features register themselves like plugins do (search, extensions, terminal, preferences, shortcuts)
+applyTheme(currentTheme()); applyPrefs()
+registerSearch(); registerExtensions(); registerTerminal(); registerPages()
+const canvasWrap = document.getElementById('canvas-wrap')!
+const files = new FileEditors(canvasWrap, () => { shell.renderTabs(); shell.renderStatus(); if (route.tab.startsWith('file:')) shell.render() })
+const fileTab = () => route.tab.startsWith('file:') && route.project ? { project: route.project, path: route.tab.slice(5) } : null
+const shell = new Shell({
+  go: (p, tab) => void go(p, (validTab(tab) ? tab : 'home') as Tab),
+  openRun: (p, id) => openRun(p, id),
+  toggleAlwaysOn: setAlwaysOn,
+  reloadProjects: () => reloadProjects(),
+  openFile: (p, path, line) => void go(p, `file:${path}`).then(() => { if (line) void files.show(p, path, line) }),
+  closeFile: (p, path) => !prefs().confirmClose && files.isDirty(p, path) ? (files.forget(p, path), true) : files.close(p, path),
+  isDirty: (p, path) => files.isDirty(p, path),
+  cursorInfo: (p, path) => files.cursorInfo(p, path),
+  saveActive: () => { const f = fileTab(); if (f) void files.save(FileEditors.key(f.project, f.path)) },
+  saveAll: () => void files.saveAll(),
+  revertActive: () => { const f = fileTab(); if (f && (!files.isDirty(f.project, f.path) || confirm('Discard your changes to this file?'))) void files.revert(FileEditors.key(f.project, f.path)) },
+  forgetFile: (p, path) => { files.forget(p, path); for (const t of shell.openTabs()) if (t.project === p && (t.tab === `file:${path}` || t.tab.startsWith(`file:${path}/`))) shell.closeTab(`${p}|${t.tab}`, true) },
+})
+// What plugins can reach
+host.go = (p, tab) => void go(p, (validTab(tab) ? tab : 'home') as Tab)
+host.openFile = (p, path, line) => void go(p, `file:${path}`).then(() => { if (line) void files.show(p, path, line) })
+host.currentProject = () => route.project ?? lastProject
+host.projects = () => projectList.map((p) => ({ name: p.name, path: p.path }))
+host.queue = () => queue
+host.showSidebar = (id) => shell.showActivity(id, false)
+host.showPanel = (id) => shell.showPanel(id)
+// Plugin editor views get a pane each, created on first open
+const extPanes = new Map<string, HTMLElement>()
+function extPane(id: string): HTMLElement {
+  let el = extPanes.get(id)
+  if (el && !el.isConnected) { extPanes.delete(id); el = undefined }
+  if (!el) {
+    el = document.createElement('section')
+    el.className = 'tab-pane ext-pane'
+    canvasWrap.append(el)
+    extPanes.set(id, el)
+    const v = reg.editors.get(id)
+    if (!v) el.innerHTML = `<div class="wb-empty">The view "${esc(id)}" is not available (is its extension enabled?).</div>`
+    else { const inner = document.createElement('div'); inner.className = 'ext-inner'; el.append(inner); try { v.render(inner, { project: route.project ?? lastProject }) } catch (e) { inner.textContent = (e as Error).message } }
+  }
+  return el
+}
+reg.on('plugins', () => { for (const [id, el] of extPanes) if (!reg.editors.has(id)) { el.remove(); extPanes.delete(id) } })
+void syncPlugins().then(() => { if (route.tab.startsWith('ext:')) void go(route.project, route.tab, true) })
+const composer = new AgentComposer(document.getElementById('agent-chat')!,
+  (project, started) => { void loadQueue(); if (started) setTimeout(() => void go(project, 'watch'), 600) },
+  (it) => { if (it.status === 'running') void go(it.project, 'watch'); else if (it.runId) openRun(it.project, it.runId); else void go(it.project, 'task') })
+const loopPage = new LoopPage(document.getElementById('tab-loop')!, (p, tab) => void go(p, tab as Tab), () => reloadProjects(), setAlwaysOn)
+ws.onStatus((ok) => shell.setData({ connected: ok }))
+const results = new Results(document.getElementById('tab-results')!, (runs) => { state.update({ runs }); shell.setData({ runs }) },
   (project) => projectList.find((p) => p.name === project)?.deploy ?? null,
   (r) => giveTask(r.project, r.trade, `\n\n---\nFollow-up to run ${r.id} (${r.verdict === 'approved' ? 'reviewer approved' : r.verdict === 'rejected' ? 'reviewer rejected' : r.status}). Previous task: ${r.task.split('\n')[0].slice(0, 300)}\nRead that run's results and review notes in .ai-worker/output/${r.id}/ before starting.`))
 let teamFor = ''
 let lastProject: string | null = null
 let currentTab: Tab = 'home'
 
+/** The shell (explorer, tabs, status bar…) and the side views follow the project list and settings. */
 function renderNav(): void {
-  const p = route.project
-  const glob = GLOBAL_TABS.map(([id, label]) => { const [ic, ...rest] = label.split(' '); return `<button class="canvas-tab ${p ? 'icon' : 'g'} ${route.tab === id ? 'active' : ''}" data-tab="${id}" title="${label}"><span class="tab-ic">${ic}</span>${p ? '' : `<span class="g-lb">${rest.join(' ')}</span>`}</button>` }).join('')
-  toolbar.innerHTML = p
-    ? `<button class="nav-back" data-home title="All projects">← Projects</button>
-       <select id="nav-project" title="Switch project">${projectList.map((x) => `<option ${x.name === p ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="">＋ New project…</option></select>
-       <span class="nav-tabs">${PROJECT_TABS.map(([id, label]) => { const [ic, ...rest] = label.split(' '); return `<button class="canvas-tab ${route.tab === id ? 'active' : ''}" data-tab="${id}"><span class="tab-ic">${ic}</span><span class="tab-lb">${rest.join(' ')}</span><span class="tab-count" id="count-${id}"></span></button>` }).join('')}</span>
-       <span class="nav-global">${glob}</span>`
-    : `<button class="canvas-tab ${route.tab === 'home' || route.tab === 'wizard' ? 'active' : ''}" data-home>🏠 Projects</button>${lastProject && projectList.some((x) => x.name === lastProject) && route.tab !== 'home' && route.tab !== 'wizard' ? `<button class="canvas-tab" data-back-project>← ${esc(lastProject)}</button>` : ''}<span class="nav-global">${glob}</span>`
+  shell.setData({ projects: projectList, alwaysOn: settings.autopilot, maxParallel: settings.maxParallel })
+  composer.setProjects(projectList)
+  composer.setProject(route.project)
+  loopPage.set({ projects: projectList, master: settings.autopilot })
   renderSwitcher(); renderExtra()
 }
 toolbar.addEventListener('click', (e) => {
@@ -131,18 +191,27 @@ toolbar.addEventListener('change', (e) => {
 /** Open a view: a project's tab, or a global page. Kept in the URL (#/p/<project>/<tab>). */
 async function go(project: string | null, tab: Tab, fromUrl = false): Promise<void> {
   if (PROJECT_TABS.some(([id]) => id === tab) && !project) { project = route.project ?? projectList[0]?.name ?? null; if (!project) tab = 'home' }
+  if (tab.startsWith('file:') && !project) tab = 'home'
   const changed = project !== route.project
-  route.project = PROJECT_TABS.some(([id]) => id === tab) ? project : null
+  route.project = PROJECT_TABS.some(([id]) => id === tab) || tab.startsWith('file:') ? project : tab.startsWith('ext:') ? (project ?? null) : null
   route.tab = tab
   currentTab = tab
   if (route.project) lastProject = route.project
-  const hash = route.project ? `#/p/${encodeURIComponent(route.project)}/${tab}` : `#/${tab === 'home' ? '' : tab}`
+  const hash = tab.startsWith('file:') ? `#/p/${encodeURIComponent(route.project!)}/file/${tab.slice(5).split('/').map(encodeURIComponent).join('/')}`
+    : tab.startsWith('ext:') ? `#/ext/${encodeURIComponent(tab.slice(4))}${route.project ? `?p=${encodeURIComponent(route.project)}` : ''}`
+    : route.project ? `#/p/${encodeURIComponent(route.project)}/${tab}` : `#/${tab === 'home' ? '' : tab}`
   // Each move is a browser history entry, so Back/Forward work; a move made from the URL itself adds none
   if (location.hash !== hash) { if (fromUrl || !location.hash) history.replaceState(null, '', hash); else history.pushState(null, '', hash) }
-  appEl.dataset.tab = tab
-  for (const id of ALL) document.getElementById(`tab-${id}`)?.classList.toggle('active', id === tab)
+  appEl.dataset.tab = tab.startsWith('file:') ? 'file' : tab.startsWith('ext:') ? 'ext' : tab
+  let pane: HTMLElement | null = null
+  if (tab.startsWith('file:')) pane = await files.show(route.project!, tab.slice(5))
+  else if (tab.startsWith('ext:')) pane = extPane(tab.slice(4))
+  if (route.tab !== tab) return // the user moved on while the file loaded
+  canvasWrap.querySelectorAll<HTMLElement>(':scope > .tab-pane').forEach((el) => el.classList.toggle('active', pane ? el === pane : el.id === `tab-${tab}`))
   if (!projectList.length || changed) { try { const c = await api<{ projects: ControlProject[]; settings: Settings }>('/api/control'); projectList = c.projects; settings = c.settings } catch { /* offline */ } }
+  shell.setRoute({ project: route.project, tab })
   renderNav()
+  if (tab === 'loop') loopPage.render()
   const p = projectList.find((x) => x.name === route.project)
   if (changed) { results.setProject(route.project); void taskForm.setProject(route.project) }
   if (tab === 'home') void home.load()
@@ -157,6 +226,7 @@ async function go(project: string | null, tab: Tab, fromUrl = false): Promise<vo
   if (tab === 'skills') void skillsTab.load()
   if (tab === 'agents') void agentsTab.load()
   if (tab === 'watch') state.update({}) // the canvas needs its real size to lay out
+  if (isDyn(tab)) shell.renderStatus()
 }
 const showTab = (tab: Tab) => void go(route.project, tab)
 
@@ -176,9 +246,13 @@ function openRun(project: string, id: string): void { void go(project, 'results'
 
 // Go where the URL says: on load, on Back/Forward, and when a link or the address bar changes the hash
 function fromUrl(): void {
+  const f = /^#\/p\/([^/]+)\/file\/(.+)$/.exec(location.hash)
+  if (f) { void go(decodeURIComponent(f[1]), `file:${f[2].split('/').map(decodeURIComponent).join('/')}`, true); return }
+  const x = /^#\/ext\/([^?]+)(?:\?p=(.+))?$/.exec(location.hash)
+  if (x) { void go(x[2] ? decodeURIComponent(x[2]) : null, `ext:${decodeURIComponent(x[1])}`, true); return }
   const m = /^#\/p\/([^/]+)\/(\w+)/.exec(location.hash) ?? /^#\/(\w+)/.exec(location.hash)
-  if (m && m.length === 3) void go(decodeURIComponent(m[1]), (ALL.includes(m[2] as Tab) ? m[2] : 'team') as Tab, true)
-  else if (m && ALL.includes(m[1] as Tab)) void go(null, m[1] as Tab, true)
+  if (m && m.length === 3) void go(decodeURIComponent(m[1]), (validTab(m[2]) ? m[2] : 'team') as Tab, true)
+  else if (m && validTab(m[1])) void go(null, m[1] as Tab, true)
   else void go(null, projectList.length ? 'home' : 'wizard', true)
 }
 window.addEventListener('popstate', fromUrl)
@@ -292,6 +366,9 @@ function setQueue(items: QueueItem[]): void {
   queue = items
   taskForm.setQueue(items)
   home.setQueue(items)
+  shell.setData({ queue: items })
+  composer.setQueue(items)
+  loopPage.set({ queue: items })
   renderSwitcher()
   renderExtra()
 }
@@ -308,19 +385,27 @@ ws.on('project', (msg: any) => {
     if (route.tab === 'home') void home.load()
   }, 400)
 })
-ws.on('settings', (msg: any) => { settings = msg.settings; renderExtra() })
+ws.on('settings', (msg: any) => { settings = msg.settings; renderNav() })
+ws.on('plugins', () => void syncPlugins())
+ws.on('plugin', (msg: any) => reg.emit(`plugin:${msg.plugin}`, msg.data))
 
 const QDONE: Record<string, string> = { done: 'done', failed: 'failed', cancelled: 'stopped', skipped: 'skipped' }
 ws.on('queueFinished', (msg: any) => {
   const it = msg.item as QueueItem
   const what = it.kind === 'deploy' ? 'Deploy' : it.trade === 'po' ? 'PO proposal' : (it.task ?? '').split('\n')[0].slice(0, 80)
   const verdict = it.verdict === 'rejected' ? ' (reviewer rejected)' : it.verdict === 'approved' && it.kind === 'task' && it.trade !== 'po' ? ' (reviewer approved)' : ''
-  notify(`${it.project}: ${QDONE[it.status] ?? it.status}${verdict}`, what)
+  desktopNotify(`${it.project}: ${QDONE[it.status] ?? it.status}${verdict}`, what)
+  notify(`${it.project}: ${what} — ${QDONE[it.status] ?? it.status}${verdict}`, it.status === 'failed' || it.verdict === 'rejected' ? 'warn' : 'info', {
+    source: 'Runs', actions: it.runId ? [{ title: 'Open results', run: () => openRun(it.project, it.runId!) }] : undefined })
+  // agents may have changed files: refresh the tree and reload open files that have no unsaved edits
+  shell.refreshFiles(it.project)
+  for (const t of shell.openTabs()) if (t.project === it.project && t.tab.startsWith('file:')) void files.refreshIfClean(it.project, t.tab.slice(5))
+  reg.emit('queueFinished', it)
   if (route.project === it.project && route.tab === 'backlog') void backlog.refresh(it.project)
   if (route.project === it.project && route.tab === 'team') team?.load() // an agent may have learned a skill
 })
 
-function notify(title: string, body: string): void {
+function desktopNotify(title: string, body: string): void {
   if (!('Notification' in window) || Notification.permission !== 'granted' || document.hasFocus()) return
   const n = new Notification(title, { body, tag: title })
   n.onclick = () => { window.focus(); n.close() }
@@ -355,7 +440,7 @@ document.getElementById('topbar')!.addEventListener('change', async (e) => {
 ws.on('question', (msg: any) => {
   state.addQuestion(msg.question as PendingQuestion)
   questionPanel.show()
-  notify('An agent needs your answer', String(msg.question?.question ?? '').slice(0, 120))
+  desktopNotify('An agent needs your answer', String(msg.question?.question ?? '').slice(0, 120))
 })
 
 ws.on('questionAnswered', (msg: any) => {

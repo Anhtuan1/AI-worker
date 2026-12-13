@@ -1,0 +1,10 @@
+{
+  "id": "todo-tree",
+  "name": "TODO Tree",
+  "version": "1.0.0",
+  "description": "Finds TODO, FIXME, HACK and BUG comments in a project and lists them by file. One click opens the line; another sends them to the AI team.",
+  "author": "AI-Worker",
+  "icon": "✅",
+  "main": "main.js",
+  "categories": ["Other"]
+}

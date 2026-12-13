@@ -68,6 +68,8 @@ export interface RunControl {
   saveSkill?(s: { id: string; name: string; description?: string; tags?: string[]; body: string }): unknown
   removeSkill?(id: string): void
   chat?(project: string, trade: string, agent: string, text?: string): Promise<unknown[]> | unknown[]
+  /** One-off question to the project's AI (editor: inline edit, explain). tier 'fast' = the cheap model. */
+  ask?(project: string, prompt: string, tier?: 'reasoning' | 'fast'): Promise<string>
   clearChat?(project: string, trade: string, agent: string): void
   agentTemplates?(): unknown[]
   saveAgentTemplate?(t: Record<string, unknown>): unknown

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { basename, join, resolve } from 'path'
-import { listTradePacks, getTradePack, agentInstructions, tradeAgentConfigs, PROVIDERS, providerAvailability, getProvider } from '@ai-worker/agent-runtime'
+import { listTradePacks, getTradePack, agentInstructions, tradeAgentConfigs, PROVIDERS, providerAvailability, getProvider, TradeAgent, providerOf } from '@ai-worker/agent-runtime'
 import type { PipelineEngine } from '@ai-worker/pipeline-engine'
 import type { ControlProject, RunControl, TeamAgent } from '@ai-worker/dashboard-server'
 import type { ModelTier } from '@ai-worker/shared'
@@ -225,6 +225,12 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
     },
     chat: (project, trade, agent, text) => text === undefined ? readChat(conf(project), trade, agent) : chatWithAgent(conf(project), folder(project).path, trade, agent, text),
     clearChat: (project, trade, agent) => clearChat(conf(project), trade, agent),
+    async ask(project, prompt, tier = 'reasoning') {
+      const models = readCompany(conf(project))?.models as Record<string, string> | undefined
+      const model = models?.[tier] || models?.reasoning || 'claude-cli/sonnet'
+      const agent = new TradeAgent({ id: 'editor-ai', name: 'Editor AI', emoji: '✨', role: 'Edits code in the editor', model, provider: providerOf(model), tools: [], color: '#888', maxRetries: 1 })
+      return agent.complete([{ role: 'user', content: prompt }])
+    },
     autostart: () => autostartState(),
     setAutostart: (on, port) => setAutostart(on, port),
     skills: (project) => listSkills(project ? conf(project) : undefined),

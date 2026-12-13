@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0a0a14" />
+  <meta name="theme-color" content="#181818" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -11,34 +11,82 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
-  <title>⚡ AI-Worker Dashboard</title>
+  <title>AI-Worker</title>
   <link rel="stylesheet" href="/src/styles/dashboard.css" />
   <link rel="stylesheet" href="/src/styles/workbench.css" />
+  <link rel="stylesheet" href="/src/styles/shell.css" />
 </head>
 <body>
+  <!-- Workbench: title bar, activity bar, side bar, editor (tabs + bottom panel), agent panel, status bar -->
   <div id="app">
-    <div id="topbar"></div>
-    <div id="layout">
-      <aside id="sidebar-left"></aside>
-      <main id="main-area">
+    <header id="titlebar">
+      <div class="tl-left"><button class="tl-menu" id="tl-toggle-side" title="Toggle side bar (Ctrl+B)">☰</button><span class="tl-logo">⚡</span><span class="tl-name">AI-Worker</span></div>
+      <button id="command-center" title="Search and run commands (Ctrl+Shift+P)"><span class="cc-ic">⌕</span><span class="cc-text">Search projects, runs, commands</span><kbd>Ctrl+Shift+P</kbd></button>
+      <div class="tl-right">
+        <div id="topbar"></div>
+        <span class="tl-layout">
+          <button data-toggle="sidebar" title="Toggle primary side bar (Ctrl+B)"><svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path class="fill" d="M2 3h4v10H2z"/></svg></button>
+          <button data-toggle="panel" title="Toggle panel (Ctrl+J)"><svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path class="fill" d="M2 9h12v4H2z"/></svg></button>
+          <button data-toggle="auxbar" title="Toggle agent panel (Ctrl+Alt+B)"><svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path class="fill" d="M10 3h4v10h-4z"/></svg></button>
+        </span>
+      </div>
+    </header>
+
+    <div id="workbench">
+      <nav id="activitybar" aria-label="Views"></nav>
+
+      <aside id="sidebar" aria-label="Side bar">
+        <div class="view-head"><span id="sidebar-title">EXPLORER</span><span class="view-acts" id="sidebar-acts"></span></div>
+        <div id="sidebar-body"></div>
+      </aside>
+      <div class="sash v" data-sash="sidebar"></div>
+
+      <main id="editor">
+        <div id="editor-tabs" role="tablist"></div>
+        <div id="breadcrumbs"></div>
         <div id="canvas-wrap">
-          <div id="canvas-toolbar"></div>
+          <div id="canvas-toolbar" hidden></div>
           <section class="tab-pane active" id="tab-home"></section>
           <section class="tab-pane" id="tab-wizard"></section>
           <section class="tab-pane" id="tab-team"></section>
           <section class="tab-pane" id="tab-task"></section>
-          <section class="tab-pane" id="tab-watch"><div id="run-switch"></div><div id="canvas"></div><div id="terminal-panels"></div>
-            <details class="watch-logs"><summary>📜 Detailed log</summary><div id="tab-logs"></div></details></section>
+          <section class="tab-pane" id="tab-watch"><div id="run-switch"></div><div id="canvas"></div></section>
           <section class="tab-pane" id="tab-results"></section>
           <section class="tab-pane" id="tab-backlog"></section>
           <section class="tab-pane" id="tab-psettings"></section>
+          <section class="tab-pane" id="tab-loop"></section>
           <section class="tab-pane" id="tab-agents"></section>
           <section class="tab-pane" id="tab-skills"></section>
           <section class="tab-pane" id="tab-settings"></section>
         </div>
+        <div class="sash h" data-sash="panel"></div>
+        <section id="panel" aria-label="Panel">
+          <div class="panel-head">
+            <span class="panel-tabs" id="panel-tabs"></span>
+            <span class="panel-acts"><button data-toggle="panel-max" title="Maximize panel">⌃</button><button data-toggle="panel" title="Close panel (Ctrl+J)">✕</button></span>
+          </div>
+          <div class="panel-body">
+            <div class="ptab" data-ptab="terminal"><div id="terminal-panels"></div></div>
+            <div class="ptab" data-ptab="output"><div id="tab-logs"></div></div>
+            <div class="ptab" data-ptab="problems"><div id="panel-problems"></div></div>
+            <div class="ptab" data-ptab="queue"><div id="panel-queue"></div></div>
+          </div>
+        </section>
       </main>
-      <aside id="sidebar-right"></aside>
+      <div class="sash v" data-sash="auxbar"></div>
+
+      <aside id="auxbar" aria-label="Agent panel">
+        <div class="view-head"><span>AGENT</span><span class="view-acts"><button data-toggle="auxbar" title="Close (Ctrl+Alt+B)">✕</button></span></div>
+        <div id="agent-chat"></div>
+        <div class="aux-scroll">
+          <div id="sidebar-left"></div>
+          <div id="sidebar-right"></div>
+        </div>
+      </aside>
     </div>
+
+    <footer id="statusbar"></footer>
+    <div id="palette" class="hidden" role="dialog" aria-label="Command palette"></div>
     <div id="question-panel" class="hidden"></div>
   </div>
   <script type="module" src="/src/main.ts"></script>
