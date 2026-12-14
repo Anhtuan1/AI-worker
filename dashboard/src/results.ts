@@ -1,10 +1,28 @@
 // "Results" tab: run list → verdict, checks, agent reports, delivered files (diff, preview, apply).
-import { api, esc, runBadge, type RunDetail, type RunInfo } from './api.js'
+import { api, apiBase, esc, runBadge, type RunDetail, type RunInfo } from './api.js'
 import { markdown, diffLines } from './markdown.js'
 import { openCompare } from './diff.js'
 import { host } from './ext.js'
 
-const FILE_STATE = { new: 'new', changed: 'fixes', same: 'applied', locked: 'cannot apply' }
+const FILE_STATE = { new: 'new', changed: 'changed', same: 'in project', locked: 'stays in run' }
+const fileName = (path: string) => { const i = path.lastIndexOf('/'); return i < 0 ? path : path.slice(i + 1) }
+const fileDir = (path: string) => { const i = path.lastIndexOf('/'); return i < 0 ? '' : path.slice(0, i) }
+function grouped(files: RunDetail['files']): Array<{ dir: string; files: RunDetail['files'] }> {
+  const map = new Map<string, RunDetail['files']>()
+  for (const f of [...files].sort((a, b) => a.path.localeCompare(b.path))) {
+    const dir = fileDir(f.path)
+    const list = map.get(dir) ?? []
+    list.push(f)
+    map.set(dir, list)
+  }
+  return [...map.keys()].sort((a, b) => a.localeCompare(b)).map((dir) => ({ dir, files: map.get(dir)! }))
+}
+function lineStat(f: RunDetail['files'][number]): string {
+  if (f.added == null && f.removed == null) return ''
+  const a = f.added ?? 0, d = f.removed ?? 0
+  if (!a && !d) return ''
+  return `<span class="rs-stat">${a ? `<span class="add">+${a}</span>` : ''}${d ? `<span class="del">−${d}</span>` : ''}</span>`
+}
 /** Files the Apply button copies: not what is already there, nor the agents' reports and tests. */
 const applicable = (f: RunDetail['files'][number]) =>
   (f.state === 'new' || f.state === 'changed') && !/^[^/]+\.md$/i.test(f.path) && !f.path.startsWith('tests/')
@@ -93,8 +111,8 @@ export class Results {
       <div class="rs-body">
         <nav class="rs-side">
           ${nav('summary', 'Summary')}
-          <h4>Delivered files (${r.files.length})</h4>
-          ${r.files.map((f) => nav(`deliverables/${f.path}`, esc(f.path), `<em class="st-${f.state}">${FILE_STATE[f.state]}</em>`)).join('') || '<div class="wb-note">None yet</div>'}
+          <h4>Where the code changed (${r.files.length})</h4>
+          ${r.files.length ? grouped(r.files).map((g) => `<div class="rs-dir" title="${esc(g.dir || 'project root')}">${esc(g.dir || 'project root')}</div>${g.files.map((f) => nav(`deliverables/${f.path}`, esc(fileName(f.path)), `<em class="st-${f.state}">${FILE_STATE[f.state]}</em>`)).join('')}`).join('') : '<div class="wb-note">None yet</div>'}
           <h4>Agent reports</h4>
           ${r.steps.map((s) => nav(`steps/${s}`, esc(s.replace(/\.md$/, '')))).join('') || '<div class="wb-note">None yet</div>'}
         </nav>
@@ -108,8 +126,18 @@ export class Results {
     const el = () => this.el.querySelector<HTMLElement>('#rs-view')!
     if (view === 'summary') {
       const summary = r.summary.replace(/^\*\*Task:\*\*[\s\S]*?(?=\n\*\*Trade:)/m, '')
-      el().innerHTML = `<div class="md"><h3>Request</h3><p>${esc(r.task)}</p>${summary ? markdown(summary) : `<p>${r.status === 'running' ? 'Running. Each agent\'s report appears in the side column as it finishes.' : 'No summary.'}</p>`}
-        <p class="wb-note">Folder: <code>${esc(r.dir)}</code></p></div>`
+      const rows = grouped(r.files).map((g) => `<div class="rs-dir">${esc(g.dir || 'project root')}</div>${g.files.map((f) => `<button class="rs-file" data-view="deliverables/${esc(f.path)}" title="${esc(f.path)}"><span class="name">${esc(fileName(f.path))}</span>${lineStat(f)}<em class="st-${f.state}">${FILE_STATE[f.state]}</em>${f.state === 'changed' || f.state === 'same' ? `<span class="rs-jump" data-open-path="${esc(f.path)}" title="Open the file in the project">↗</span>` : ''}</button>`).join('')}`).join('')
+      const runShots = (r.shots ?? []).map((p) => ({ src: `${apiBase}/api/runs/${encodeURIComponent(r.project)}/${encodeURIComponent(r.id)}/raw?path=${encodeURIComponent(p)}`, label: p }))
+      const uiShots = (r.uiShots ?? []).map((p) => ({ src: `${apiBase}/api/projects/${encodeURIComponent(r.project)}/raw?path=${encodeURIComponent(p)}`, label: p }))
+      const shots = [...runShots, ...uiShots]
+      el().innerHTML = `<div class="rs-map">
+        <h3>Where the code changed</h3>
+        <p class="wb-note">The folder name is the path inside <b>${esc(r.project)}</b>. <b>New</b> and <b>changed</b> files are still only in this run, at <code>.ai-worker/output/${esc(r.id)}/deliverables</code>, until you Apply. The written report is <code>SUMMARY.md</code> in <code>.ai-worker/output/${esc(r.id)}</code>.</p>
+        ${r.files.length ? rows : '<p class="wb-note">This run did not deliver any files.</p>'}
+        ${r.uiReport ? `<h3>UI report</h3><p class="wb-note">Screenshots and the pass or fail note are in the project at <code>${esc(r.uiReport)}</code>.</p>` : ''}
+        ${shots.length ? `<div class="rs-shots">${shots.map((s) => `<a href="${esc(s.src)}" target="_blank" rel="noreferrer" title="${esc(s.label)}"><img src="${esc(s.src)}" alt="${esc(s.label)}"></a>`).join('')}</div>` : ''}
+      </div><div class="md"><h3>Request</h3><p>${esc(r.task)}</p>${summary ? markdown(summary) : `<p>${r.status === 'running' ? 'Running. Each agent\'s report appears in the side column as it finishes.' : 'No summary.'}</p>`}
+        <p class="wb-note">Run folder on this computer: <code>${esc(r.dir)}</code></p></div>`
       return
     }
     let f: { content: string; truncated: boolean; current: string | null }
@@ -125,8 +153,10 @@ export class Results {
     modes.push(['code', 'Content'])
     if (isHtml || isMd) modes.push(['preview', 'Preview'])
     const mode: Mode = modes.some(([m]) => m === this.mode) ? this.mode : isMd || isHtml ? 'preview' : 'code'
-    this.viewing = { path: view.replace(/^deliverables\//, ''), content: f.content, current: f.current, truncated: f.truncated }
-    el().innerHTML = `<div class="rs-modes">${modes.map(([m, label]) => `<button data-mode="${m}" class="${m === mode ? 'active' : ''}">${label}</button>`).join('')}
+    const rel = view.replace(/^deliverables\//, '')
+    const meta = r.files.find((file) => file.path === rel)
+    this.viewing = { path: rel, content: f.content, current: f.current, truncated: f.truncated }
+    el().innerHTML = `<div class="rs-loc">Project <code>${esc(rel)}</code> · run copy <code>.ai-worker/output/${esc(r.id)}/deliverables/${esc(rel)}</code>${meta ? ` · ${FILE_STATE[meta.state]}` : ''}${meta ? lineStat(meta) : ''}</div><div class="rs-modes">${modes.map(([m, label]) => `<button data-mode="${m}" class="${m === mode ? 'active' : ''}">${label}</button>`).join('')}
       <span class="rs-edit">${f.current !== null && !f.truncated ? '<button data-compare title="Side-by-side compare in the editor">⇆ Compare in editor</button>' : ''}${f.current !== null ? '<button data-open-editor title="Open the project file in the code editor">✎ Open project file</button>' : ''}</span>${f.truncated ? '<span class="wb-note">Long file, showing the beginning only</span>' : ''}</div><div class="rs-content"></div>`
     const box = el().querySelector<HTMLElement>('.rs-content')!
     if (mode === 'preview' && isMd) { box.innerHTML = `<div class="md">${markdown(f.content)}</div>`; return }
@@ -155,6 +185,8 @@ export class Results {
     if (t.closest('[data-rs-back]')) { this.el.classList.remove('has-run'); return }
     const run = t.closest<HTMLElement>('[data-run]')
     if (run) { void this.open(run.dataset.project!, run.dataset.run!); return }
+    const jump = t.closest<HTMLElement>('[data-open-path]')
+    if (jump && this.run) { host.openFile(this.run.project, jump.dataset.openPath!); return }
     const nav = t.closest<HTMLElement>('[data-view]')
     if (nav) { this.view = nav.dataset.view!; this.renderDetail(); void this.renderView(); return }
     if (t.closest('[data-open-editor]') && this.viewing && this.run) { host.openFile(this.run.project, this.viewing.path); return }

@@ -33,7 +33,13 @@ export interface RunInfo {
 export interface RunDetail extends RunInfo {
   dir: string; summary: string; steps: string[]
   checks: Array<{ id: string; file?: string; status: string; detail: string }>
-  files: Array<{ path: string; size: number; state: 'new' | 'changed' | 'same' | 'locked'; deployable: boolean }>
+  files: Array<{ path: string; size: number; state: 'new' | 'changed' | 'same' | 'locked'; deployable: boolean; added?: number; removed?: number }>
+  /** PNGs the run saved under its own browser/ folder. */
+  shots?: string[]
+  /** Project path of the UI report folder, when the tester wrote one. */
+  uiReport?: string | null
+  /** Images inside uiReport, relative to the project. */
+  uiShots?: string[]
 }
 
 export interface BacklogItem {

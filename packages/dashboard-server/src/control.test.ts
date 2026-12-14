@@ -123,9 +123,31 @@ describe('dashboard control API', () => {
   it('shows files with their state and the present version', async () => {
     const d = await (await fetch(base + run)).json()
     expect(d.files).toEqual(expect.arrayContaining([
-      expect.objectContaining({ path: 'a.php', state: 'changed' }), expect.objectContaining({ path: '.env', state: 'locked' }),
+      expect.objectContaining({ path: 'a.php', state: 'changed', added: 1, removed: 1 }), expect.objectContaining({ path: '.env', state: 'locked' }),
     ]))
     expect(await (await fetch(`${base}${run}/file?path=deliverables/a.php`)).json()).toMatchObject({ content: 'new', current: 'old' })
+  })
+
+  it('names the project folder of each change and serves the run screenshots', async () => {
+    const runDir = join(dir, 'site', '.ai-worker', 'output', RUN)
+    mkdirSync(join(runDir, 'deliverables', 'src'), { recursive: true })
+    writeFileSync(join(runDir, 'deliverables', 'src', 'home.php'), '<?php\n')
+    mkdirSync(join(runDir, 'browser'), { recursive: true })
+    writeFileSync(join(runDir, 'browser', '01.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    const report = join(dir, 'site', 'reports', 'ui', 'home', 'latest')
+    mkdirSync(report, { recursive: true })
+    writeFileSync(join(report, '02.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    writeFileSync(join(runDir, 'browser', 'report.txt'), 'report: reports/ui/home/latest\nRESULT: PASS\n')
+    const d = await (await fetch(base + run)).json()
+    expect(d.files).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'src/home.php', state: 'new', added: 2, removed: 0 })]))
+    expect(d.shots).toEqual(['browser/01.png'])
+    expect(d.uiReport).toBe('reports/ui/home/latest')
+    expect(d.uiShots).toEqual(['reports/ui/home/latest/02.png'])
+    const img = await fetch(`${base}${run}/raw?path=${encodeURIComponent('browser/01.png')}`)
+    expect(img.status).toBe(200)
+    expect(img.headers.get('content-type')).toMatch(/png/)
+    expect((await fetch(`${base}${run}/raw?path=${encodeURIComponent('../../../../secret.txt')}`)).status).toBe(400)
+    expect((await fetch(`${base}${run}/raw?path=${encodeURIComponent('deliverables/a.php')}`)).status).toBe(400)
   })
 
   it('does not read outside the run folder', async () => {

@@ -67,6 +67,22 @@ button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2p
 .rs-body { flex: 1; min-height: 0; display: flex; }
 .rs-side { width: 215px; flex-shrink: 0; overflow-y: auto; border-right: 1px solid var(--border); padding: 8px; }
 .rs-side h4 { font-size: 11.5px; color: var(--text-dim); margin: 14px 6px 6px; font-weight: 600; }
+.rs-dir { font: 11.5px ui-monospace, Consolas, monospace; color: var(--text-dim); padding: 8px 8px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-map { padding: 16px 20px 4px; max-width: 920px; }
+.rs-map h3 { font-size: 16px; margin: 14px 0 6px; }
+.rs-map .rs-dir { padding-left: 0; }
+.rs-file { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; color: inherit; font: 13px inherit; padding: 4px 8px 4px 16px; cursor: pointer; }
+.rs-file:hover { background: var(--bg-hover); }
+.rs-file .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rs-stat { font: 12px ui-monospace, Consolas, monospace; white-space: nowrap; }
+.rs-stat .add { color: #3ddc97; margin-right: 6px; }
+.rs-stat .del { color: #f48771; }
+.rs-jump { color: var(--text-dim); padding: 0 4px; }
+.rs-jump:hover { color: var(--text-primary); }
+.rs-shots { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0 4px; }
+.rs-shots img { width: 200px; height: 130px; object-fit: cover; object-position: top; border: 1px solid var(--border); border-radius: 4px; background: #111; }
+.rs-loc { padding: 8px 14px; font-size: 12.5px; color: var(--text-secondary); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.rs-loc code { font-size: 12px; }
 .rs-nav { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px; font: inherit; font-size: 12.5px; text-align: left; color: var(--text-secondary); background: none; border: 0; border-radius: 5px; cursor: pointer; }
 .rs-nav span { overflow-wrap: anywhere; }
 .rs-nav:hover { background: var(--bg-hover); }

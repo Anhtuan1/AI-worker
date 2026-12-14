@@ -119,7 +119,9 @@ export function writeSummary(outputDir: string, pack: TradePack, task: string, s
     `**Verdict:** ${verdict}`,
     '',
     '## Deliverables',
-    ...(files.length ? files.map((f) => `- deliverables/${f}`) : ['- (none)']),
+    ...(files.length
+      ? ['Each path is where the file belongs in the project. This run keeps a copy under `deliverables/`.', '', ...files.map((f) => `- \`${f}\` — copy at \`deliverables/${f}\``)]
+      : ['- (none)']),
     '',
     ...browserShotLines(outputDir),
     '## Steps',

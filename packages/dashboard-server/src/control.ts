@@ -398,8 +398,24 @@ export function mountControl(
       checks: JSON.parse(readIf(join(dir, 'checks.json')) || '[]'),
       steps: existsSync(join(dir, 'steps')) ? readdirSync(join(dir, 'steps')).sort() : [],
       files: deliveredFiles(p, dir),
+      ...runEvidence(p, dir),
     }
   }))
+
+  // Screenshots from the run (browser/) or nothing else. Images only, and only inside the run folder.
+  app.get('/api/runs/:project/:id/raw', (req, res) => {
+    try {
+      const p = project(req.params.project)
+      const dir = findRun(p, req.params.id)
+      const rel = String(req.query.path ?? '')
+      const type = IMAGE_TYPE[rel.toLowerCase().slice(rel.lastIndexOf('.'))]
+      if (!type) throw new Error('Not an image')
+      const file = inside(dir, rel)
+      if (!file || !existsSync(file) || !statSync(file).isFile()) throw new Error('No such file')
+      res.setHeader('Cache-Control', 'no-store')
+      res.type(type).send(readFileSync(file))
+    } catch (e) { res.status(400).json({ error: (e as Error).message }) }
+  })
 
   app.get('/api/runs/:project/:id/file', (req, res) => guard(res, () => {
     const p = project(req.params.project)
@@ -480,6 +496,52 @@ export function recentRuns(p: ControlProject, n: number) {
   return runDirs(p).map((d) => runInfo(p, d, false)).sort((a, b) => b.startedAt - a.startedAt).slice(0, n)
 }
 
+const IMAGE_TYPE: Record<string, string> = { '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.gif': 'gif', '.webp': 'webp' }
+const looksBinary = (buf: Buffer) => buf.subarray(0, 8000).includes(0)
+
+/** Added and removed lines. Null when the file is binary or too large to diff here. */
+function diffCounts(before: string | null, after: string): { added: number; removed: number } | null {
+  if (after.includes('\0') || after.length > 180_000) return null
+  if (before === null) return { added: after === '' ? 0 : after.replace(/\r/g, '').split('\n').length, removed: 0 }
+  if (before.includes('\0') || before.length > 180_000) return null
+  const al = before.replace(/\r/g, '').split('\n'), bl = after.replace(/\r/g, '').split('\n')
+  let s = 0
+  while (s < al.length && s < bl.length && al[s] === bl[s]) s++
+  let e = 0
+  while (e < al.length - s && e < bl.length - s && al[al.length - 1 - e] === bl[bl.length - 1 - e]) e++
+  const x = al.slice(s, al.length - e), y = bl.slice(s, bl.length - e)
+  if (x.length * y.length > 1_500_000) return null
+  const w = y.length + 1
+  const t = new Uint32Array((x.length + 1) * w)
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) {
+    t[i * w + j] = x[i] === y[j] ? t[(i + 1) * w + j + 1] + 1 : Math.max(t[(i + 1) * w + j], t[i * w + j + 1])
+  }
+  const same = t[0]
+  return { added: y.length - same, removed: x.length - same }
+}
+
+function imageNames(dir: string, prefix: string): string[] {
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return []
+  return readdirSync(dir).filter((n) => IMAGE_TYPE[n.toLowerCase().slice(n.lastIndexOf('.'))]).sort().slice(0, 16).map((n) => `${prefix}/${n}`)
+}
+
+/** Screenshots taken during the run, and the UI report folder the runner wrote into the project. */
+function runEvidence(p: ControlProject, dir: string): { shots: string[]; uiReport: string | null; uiShots: string[] } {
+  const shots = imageNames(join(dir, 'browser'), 'browser')
+  let uiReport: string | null = null
+  try {
+    const line = readFileSync(join(dir, 'browser', 'report.txt'), 'utf8').split('\n').find((l) => l.startsWith('report: '))
+    const rel = line?.slice('report: '.length).trim().replace(/\\/g, '/')
+    if (rel && inside(p.path, rel)) uiReport = rel
+  } catch { /* this run did not drive a browser */ }
+  let uiShots: string[] = []
+  if (uiReport) {
+    const abs = inside(p.path, uiReport)
+    if (abs && existsSync(abs)) uiShots = statSync(abs).isDirectory() ? imageNames(abs, uiReport) : IMAGE_TYPE[uiReport.toLowerCase().slice(uiReport.lastIndexOf('.'))] ? [uiReport] : []
+  }
+  return { shots, uiReport, uiShots }
+}
+
 /** Files a run delivered and how they compare with the project. Reports (*.md at the top) and tests/ are not deployed. */
 export function deliveredFiles(p: ControlProject, dir: string) {
   const del = join(dir, 'deliverables')
@@ -487,7 +549,13 @@ export function deliveredFiles(p: ControlProject, dir: string) {
     const target = targetPath(p, f)
     const mine = readFileSync(join(del, f))
     const state: 'locked' | 'new' | 'same' | 'changed' = !target ? 'locked' : !existsSync(target) ? 'new' : readFileSync(target).equals(mine) ? 'same' : 'changed'
-    return { path: f, size: mine.length, state, deployable: state !== 'locked' && !/^[^/]+\.md$/i.test(f) && !f.startsWith('tests/') }
+    let added: number | undefined, removed: number | undefined
+    if (!looksBinary(mine) && (state === 'new' || state === 'changed')) {
+      const before = state === 'changed' && target ? readFileSync(target) : null
+      const counts = !before || !looksBinary(before) ? diffCounts(before ? before.toString('utf8') : null, mine.toString('utf8')) : null
+      if (counts) { added = counts.added; removed = counts.removed }
+    }
+    return { path: f, size: mine.length, state, deployable: state !== 'locked' && !/^[^/]+\.md$/i.test(f) && !f.startsWith('tests/'), ...(added !== undefined ? { added, removed } : {}) }
   })
 }
 
