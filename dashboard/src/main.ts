@@ -23,6 +23,7 @@ import { FileEditors, fileIcon } from './editor.js'
 import { reg, host, syncPlugins, applyTheme, applyPrefs, currentTheme, notify, prefs } from './ext.js'
 import { registerSearch, registerExtensions, registerTerminal, registerPages, registerTasks, registerAI } from './core-views.js'
 import { markdown } from './markdown.js'
+import { registerStats } from './stats.js'
 import { registerDiff, compareWithVersion, compareRefs, openCompare } from './diff.js'
 import { apiBase, api, esc, type ControlProject, type QueueItem, type Settings } from './api.js'
 import { colorOf } from './agent-style.js'
@@ -113,7 +114,7 @@ const setAlwaysOn = async (on: boolean) => {
 // The workbench (VS Code-like shell) around every view
 // Core features register themselves like plugins do (search, extensions, terminal, preferences, shortcuts)
 applyTheme(currentTheme()); applyPrefs()
-registerSearch(); registerExtensions(); registerTerminal(); registerPages(); registerTasks(); registerAI(); registerDiff()
+registerSearch(); registerExtensions(); registerTerminal(); registerPages(); registerTasks(); registerAI(); registerDiff(); registerStats()
 const canvasWrap = document.getElementById('canvas-wrap')!
 const files = new FileEditors(canvasWrap, () => { shell.renderTabs(); shell.renderStatus(); if (route.tab.startsWith('file:')) shell.render() })
 const fileTab = () => route.tab.startsWith('file:') && route.project ? { project: route.project, path: route.tab.slice(5) } : null

@@ -238,6 +238,7 @@ Writing files and running commands work only from this computer. A signed-in pho
   - Drag a tab to the right part of the editor to move it to the right group; drag it back to the main editor to return it.
   - A file with unsaved edits must be saved before it can move.
 - **Git history** (Git plugin, Ctrl+Alt+H): commit graph with branches and tags. Click a commit for its files; click a file to compare it with the version before.
+- **Run statistics** (Welcome page, or *View: Run Statistics*): runs per day for the last 14 days, how often reviewers approved, typical and total run time, per-project table and the slowest runs.
 - **Welcome**: the home page shows start actions, recently opened files and the keys worth knowing.
 
 #### Extensions (plugins)

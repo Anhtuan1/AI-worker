@@ -52,7 +52,7 @@ export class Home {
     return `<div class="welcome">
       <div class="wl-col"><h3>Start</h3>
         ${act('new-task', '✍️', 'Give the team a task', 'Ctrl+Shift+N')}${act('new-project', '📁', 'Add a project…')}${act('quickOpen', '🔎', 'Open a file…', 'Ctrl+P')}
-        ${act('tasks.run', '▶', 'Run a task…', 'Ctrl+Shift+B')}${act('terminal.new', '›_', 'New terminal', 'Ctrl+Shift+`')}${act('view.extensions', '🧩', 'Extensions', 'Ctrl+Shift+X')}</div>
+        ${act('tasks.run', '▶', 'Run a task…', 'Ctrl+Shift+B')}${act('terminal.new', '›_', 'New terminal', 'Ctrl+Shift+`')}${act('view.extensions', '🧩', 'Extensions', 'Ctrl+Shift+X')}${act('view.stats', '📊', 'Run statistics')}</div>
       <div class="wl-col"><h3>Recent files ${recent.length ? '<button class="wl-clear" data-clear-recent title="Clear the list">clear</button>' : ''}</h3>
         ${recent.map((r) => `<button class="wl-rec" data-recent="${esc(r.project)}|${esc(r.path)}" title="${esc(r.path)}">${fileIcon(r.path)} <b>${esc(r.path.split('/').pop()!)}</b> <span class="tdim">${esc(r.project)} › ${esc(r.path.split('/').slice(0, -1).join('/') || '.')}</span></button>`).join('') || '<div class="wb-note">Files you open show up here.</div>'}</div>
       <div class="wl-col"><h3>Good to know</h3>
