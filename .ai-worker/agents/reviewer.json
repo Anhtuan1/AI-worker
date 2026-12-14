@@ -3,8 +3,8 @@
   "name": "Reviewer",
   "emoji": "🔍",
   "role": "Reviews the code against the plan, the done criteria and the business rules.",
-  "model": "claude-haiku-4-5",
-  "provider": "anthropic",
+  "model": "grok-cli/grok-4.7-build-fast",
+  "provider": "grok-cli",
   "tools": [
     "fs_read"
   ],

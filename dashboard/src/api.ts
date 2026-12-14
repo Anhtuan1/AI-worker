@@ -59,7 +59,11 @@ export interface Workflow {
 }
 export interface ChatMessage { role: 'user' | 'assistant'; content: string; at: number; commands?: Array<{ cmd: string; code: number | null; refused?: string }> }
 export interface Rules { business: Array<{ id: string; description: string; trade: string | null; enabled: boolean }>; timeoutSec: number; retries: number }
-export interface ProviderInfo { id: string; label: string; cost: string; available: boolean; needs: string[]; vision: boolean; models: string[] }
+export interface ProviderInfo {
+  id: string; label: string; cost: string; available: boolean; needs: string[]; vision: boolean; models: string[]
+  connect?: 'cli' | 'key' | 'local'
+  secret?: string | null
+}
 export interface Pack { id: string; name: string; description: string; status: string; agents: string[] }
 export interface Settings { maxParallel: number; autopilot: boolean; providers: ProviderInfo[]; packs: Pack[] }
 

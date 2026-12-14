@@ -14,6 +14,7 @@ import { listAgentTemplates, saveAgentTemplate, removeAgentTemplate, draftAgent 
 import { scanProject, proposeTeam } from './project-scan.js'
 import { writeTeamWorkflow, readProfile, writeProfile, addPrivate } from './project-team.js'
 import { learnFromRun } from './agent-learning.js'
+import { PROVIDER_SECRET, saveEnvSecret, startProviderLogin } from './provider-connect.js'
 
 const FALLBACK_MODELS: Record<ModelTier, string> = { reasoning: 'claude-cli/sonnet', fast: 'claude-cli/haiku' }
 
@@ -201,8 +202,20 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
 
     providers() {
       const ok = providerAvailability()
-      return PROVIDERS.map((p) => ({ id: p.id, label: p.label, cost: p.cost, available: !!ok[p.id], needs: p.needs, vision: p.vision, models: [...new Set([p.models.reasoning, p.models.fast, ...p.more])] }))
+      return PROVIDERS.map((p) => ({
+        id: p.id, label: p.label, cost: p.cost, available: !!ok[p.id], needs: p.needs, vision: p.vision,
+        models: [...new Set([p.models.reasoning, p.models.fast, ...p.more])],
+        connect: (p.id === 'claude-cli' || p.id === 'grok-cli' ? 'cli' : p.id === 'ollama' ? 'local' : 'key') as 'cli' | 'key' | 'local',
+        secret: PROVIDER_SECRET[p.id] ?? null,
+      }))
     },
+    saveProviderSecret(provider, value) {
+      const name = PROVIDER_SECRET[provider]
+      if (!name) throw new Error('This AI does not use a key. Use Sign in.')
+      saveEnvSecret(name, value)
+      return { message: `Saved ${name}. This dashboard can use it now.` }
+    },
+    startProviderLogin,
 
     workflows: (project) => listWorkflows(conf(project)),
     saveWorkflow: (project, trade, patch) => saveWorkflow(conf(project), trade, patch),

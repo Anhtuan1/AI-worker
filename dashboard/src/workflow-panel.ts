@@ -36,7 +36,8 @@ export class WorkflowPanel {
   /** Values for the new-agent form (from a template or an AI draft) */
   private draft: Partial<AgentDraft> | null = null
   // Team mode
-  private models: string[] = []
+  private providers: ProviderInfo[] = []
+  private aiNote: { id: string; text: string } | null = null
   private profile: Profile | null = null
   private assigning: string | null = null
   private assignMsg = ''
@@ -62,10 +63,13 @@ export class WorkflowPanel {
   async load(): Promise<void> {
     try {
       ;[this.workflows, this.skills, this.templates] = await Promise.all([api<Workflow[]>(`${this.base}/workflows`), api<Skill[]>(`/api/skills?project=${enc(this.p.name)}`), api<AgentTemplate[]>('/api/agent-templates').catch(() => [])])
+      const [st, pf] = await Promise.all([
+        api<{ providers: ProviderInfo[] }>('/api/settings').catch(() => ({ providers: [] as ProviderInfo[] })),
+        this.team_ ? api<Profile | null>(`${this.base}/profile`).catch(() => null) : Promise.resolve(null),
+      ])
+      this.providers = st.providers ?? []
       if (this.team_) {
         this.trade = this.p.defaultTrade ?? this.workflows[0]?.id ?? ''
-        const [st, pf] = await Promise.all([api<{ providers: ProviderInfo[] }>('/api/settings').catch(() => ({ providers: [] as ProviderInfo[] })), api<Profile | null>(`${this.base}/profile`).catch(() => null)])
-        this.models = [...new Set(st.providers.filter((x) => x.available).flatMap((x) => x.models))]
         this.profile = pf
       }
       if (!this.workflows.some((w) => w.id === this.trade)) this.trade = this.p.defaultTrade ?? this.workflows[0]?.id ?? ''
@@ -113,7 +117,8 @@ export class WorkflowPanel {
           <button class="wb-btn sm ${this.showSuggest ? 'primary' : ''}" data-suggest-open>🤖 AI suggests more agents</button>
           <button class="wb-btn sm ${this.adding === 'describe' ? 'primary' : ''}" data-add-describe>✨ Describe to create</button>
           <button class="wb-btn sm ${this.adding === 'pick' ? 'primary' : ''}" data-add-pick>📚 From template</button>
-          <button class="wb-btn sm" data-add-agent>＋ Blank</button></div>
+          <button class="wb-btn sm" data-add-agent>＋ Blank</button>
+          <button class="wb-btn sm" data-open-settings>🔑 Sign in to an AI</button></div>
         ${this.showSuggest ? this.suggestPanel() : ''}
         ${this.addPanel(w)}
         ${flowDiagram(w.agents, w.pipeline, this.editing)}
@@ -151,7 +156,6 @@ export class WorkflowPanel {
     const t = this.team.find((x) => x.id === id)
     const tierModel = this.p.models?.[a.tier] ?? ''
     const current = t?.modelOverride ? t.model : ''
-    const options = [...new Set([...this.models, ...(current ? [current] : [])])]
     const exp = t?.skills.some((s) => s.startsWith('exp-'))
     const skills = (t?.skills ?? []).filter((s) => !s.startsWith('exp-')).map((s) => this.skills.find((k) => k.id === s)?.name ?? s)
     return `<div class="tm-card ${a.receivesChecks ? 'rev' : ''} ${this.assigning === id ? 'assigning' : ''} ${this.editing === id ? 'editing' : ''}" style="--c:${esc(a.color)}">
@@ -160,9 +164,9 @@ export class WorkflowPanel {
           <div class="tm-badges">${a.receivesChecks ? '<span class="wb-badge warn">Reviewer</span>' : ''}${exp ? '<span class="wb-badge ok" title="The agent has recorded its experience in this project (see the Skill page)">🧠 experienced</span>' : ''}</div></div></div>
       <div class="tm-role">${esc(a.role)}</div>
       <div class="wb-note ag-links">${this.links(w, i)}</div>
-      <label class="tm-ai">🤖 AI<select class="tm-model" data-agent="${esc(id)}">
-        <option value="">Project default (${esc(tierModel || a.tier)})</option>
-        ${options.map((m) => `<option value="${esc(m)}" ${m === current ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
+      <label class="tm-ai">🤖 AI<select class="tm-model" data-agent="${esc(id)}">${this.modelOptions(current, tierModel || a.tier)}</select></label>
+      <div class="wb-note">Now: <code>${esc(t?.model || tierModel || a.tier)}</code>${t?.modelOverride ? '' : ' · project default'}</div>
+      ${this.aiNote?.id === id ? `<div class="wb-note tm-sent">${esc(this.aiNote.text)}</div>` : ''}
       ${skills.length ? `<div class="tm-skills">${skills.map((s) => `<span>${esc(s)}</span>`).join('')}</div>` : ''}
       <div class="tm-acts">
         <button class="wb-btn sm primary" data-assign-open="${esc(id)}">▶ Give task</button>
@@ -193,12 +197,30 @@ export class WorkflowPanel {
     </div>`
   }
 
+  /** Every provider, ready or not, so an agent can be pointed at an AI before it is signed in. */
+  private modelOptions(selected: string, fallback: string): string {
+    const groups = this.providers.map((p) => {
+      const state = p.available ? 'ready' : p.connect === 'key' ? 'needs a key' : p.connect === 'cli' ? 'sign in' : 'local'
+      return `<optgroup label="${esc(`${p.label.split(' (')[0]} · ${state}`)}">${p.models.map((m) => `<option value="${esc(m)}" ${m === selected ? 'selected' : ''}>${esc(m)}</option>`).join('')}</optgroup>`
+    }).join('')
+    return `<option value="">Project default (${esc(fallback)})</option>${groups}`
+  }
+
   private async change(t: HTMLElement): Promise<void> {
     if (!t.classList.contains('tm-model')) return
     const id = (t as HTMLSelectElement).dataset.agent!
+    const model = (t as HTMLSelectElement).value
     try {
-      await api(`${this.base}/team/${enc(id)}`, { trade: this.trade, model: (t as HTMLSelectElement).value || null })
+      await api(`${this.base}/team/${enc(id)}`, { trade: this.trade, model: model || null })
       this.team = await api<TeamAgent[]>(`${this.base}/team?trade=${enc(this.trade)}`)
+      const p = model ? this.providers.find((x) => x.models.includes(model)) : undefined
+      const name = p?.label.split(' (')[0] ?? model
+      this.aiNote = {
+        id,
+        text: !model ? 'This agent follows the project default.'
+          : p && !p.available ? `${name} is saved, but it is not signed in yet. Click “Sign in to an AI”, then this agent can run.`
+          : `Saved ${model}.`,
+      }
       this.render()
     } catch (e) { alert((e as Error).message) }
   }
@@ -217,6 +239,7 @@ export class WorkflowPanel {
 
   private async teamClick(at: (a: string) => string | null): Promise<boolean> {
     const w = this.wf
+    if (at('data-open-settings') !== null) { location.hash = '#/settings'; return true }
     if (at('data-assign-open') !== null) { this.assigning = at('data-assign-open'); this.render(); this.q<HTMLTextAreaElement>('#as-text')?.focus(); return true }
     if (at('data-assign-cancel') !== null) { this.assigning = null; this.render(); return true }
     if (at('data-assign-send') !== null) { await this.assign(); return true }
@@ -355,7 +378,7 @@ export class WorkflowPanel {
       </fieldset>
       <div class="wb-two">
         <label>AI tier<select class="f-tier"><option value="reasoning" ${(a?.tier ?? d?.tier) !== 'fast' ? 'selected' : ''}>Reasoning (strong)</option><option value="fast" ${(a?.tier ?? d?.tier) === 'fast' ? 'selected' : ''}>Fast (cheap)</option></select></label>
-        <label>Agent's own AI (empty = project default)<input class="f-model" list="models" value="${t?.modelOverride ? v(t.model) : ''}" placeholder="${v(t?.model)}"></label>
+        <label>Agent's own AI<select class="f-model">${this.modelOptions(t?.modelOverride ? t.model : '', t?.model || (this.p.models?.[a?.tier ?? d?.tier ?? 'reasoning'] ?? ''))}</select></label>
       </div>
       <div class="wb-check">
         <label><input type="checkbox" class="f-review" ${isRev ? 'checked' : ''}> Reviewer: gives VERDICT: APPROVED / REJECTED</label>

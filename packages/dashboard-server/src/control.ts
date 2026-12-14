@@ -33,7 +33,13 @@ export interface TeamAgent {
   skills: string[]
 }
 
-export interface ProviderInfo { id: string; label: string; cost: string; available: boolean; needs: string[]; vision: boolean; models: string[] }
+export interface ProviderInfo {
+  id: string; label: string; cost: string; available: boolean; needs: string[]; vision: boolean; models: string[]
+  /** cli = Sign in opens the provider's login; key = paste a secret; local = runs on this computer */
+  connect?: 'cli' | 'key' | 'local'
+  /** Env var name for a key provider. Never the value. */
+  secret?: string | null
+}
 
 /** What the CLI gives the server; the server itself knows nothing about trade packs. */
 export interface RunControl {
@@ -58,6 +64,10 @@ export interface RunControl {
   /** Built-in teams, for a new project */
   packs?(): Array<{ id: string; name: string; description: string; status: string; agents: string[] }>
   checkAi?(model: string): Promise<{ ok: boolean; ms: number; message: string }>
+  /** Write one provider's key into .env. Local machine only. */
+  saveProviderSecret?(provider: string, value: string): { message: string }
+  /** Open Claude or Grok sign-in on this computer. Local machine only. */
+  startProviderLogin?(provider: string): Promise<{ message: string }>
   team?(project: string, trade: string): TeamAgent[]
   saveAgent?(project: string, trade: string, agentId: string, patch: { model?: string | null; instructions?: string; skills?: string[] }): void
   workflows?(project: string): unknown[]
@@ -188,6 +198,15 @@ export function mountControl(
   })
   app.get('/api/audit', (req, res) => guard(res, () => audit.list({ limit: Number(req.query.limit) || 200, project: req.query.project ? String(req.query.project) : undefined })))
   app.post('/api/settings/check-ai', (req, res) => guardAsync(res, async () => need('checkAi')(String(body(req).model ?? ''))))
+  app.post('/api/settings/secret', (req, res) => {
+    if (!isLocalRequest(req)) { res.status(403).json({ error: 'Only from the computer itself' }); return }
+    const b = body(req)
+    guard(res, () => need('saveProviderSecret')(String(b.provider ?? ''), String(b.value ?? '')))
+  })
+  app.post('/api/settings/login', (req, res) => {
+    if (!isLocalRequest(req)) { res.status(403).json({ error: 'Only from the computer itself' }); return }
+    guardAsync(res, async () => need('startProviderLogin')(String(body(req).provider ?? '')))
+  })
 
   // New-project wizard
   app.post('/api/scan', (req, res) => guardAsync(res, async () => need('scanProject')(String(body(req).path ?? ''), body(req).model ? String(body(req).model) : undefined)))

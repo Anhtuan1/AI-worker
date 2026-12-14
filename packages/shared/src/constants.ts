@@ -17,6 +17,8 @@ export const DEFAULT_MODELS: Record<ProviderName, string> = {
   ollama: 'llama3',
   'claude-cli': 'claude-cli/sonnet',
   deepseek: 'deepseek-chat',
+  xai: 'grok-4.7',
+  'grok-cli': 'grok-cli/grok-4.7',
 }
 
 /** Data dir. Override with AI_WORKER_HOME. HOME is unset in Windows shells, so fall back to os.homedir(). */

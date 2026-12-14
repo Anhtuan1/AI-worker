@@ -3,8 +3,8 @@
   "name": "PM",
   "emoji": "📋",
   "role": "Project manager: scopes the task, names the deliverable and the done criteria.",
-  "model": "claude-sonnet-4-6",
-  "provider": "anthropic",
+  "model": "grok-cli/grok-4.7",
+  "provider": "grok-cli",
   "tools": [
     "question_ask",
     "jira_read"

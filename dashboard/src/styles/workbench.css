@@ -205,6 +205,11 @@ pre.diff span { display: block; }
 .fs-dirs button:hover { background: var(--bg-hover); color: #fff; }
 .pv-list { display: flex; flex-direction: column; gap: 6px; }
 .pv-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.pv-ai { align-items: flex-start; flex-wrap: wrap; }
+.pv-ai .q-main { flex: 1 1 280px; min-width: 0; }
+.pv-ai .wb-note code { display: inline-block; margin: 2px 4px 0 0; }
+.pv-act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-start; flex: 1 1 100%; }
+.pj-card .pv-act input { width: 220px; }
 #tab-settings .wb-form { gap: 14px; }
 @media (max-width: 760px) {
   #tab-projects.active { flex-direction: column; overflow: auto; }

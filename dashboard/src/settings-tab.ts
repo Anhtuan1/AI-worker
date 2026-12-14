@@ -10,10 +10,18 @@ export class SettingsTab {
   private remoteBox = document.createElement('div')
   private remote = new RemotePanel(Object.assign(this.remoteBox, { id: 'st-remote' }))
   private isRemote = false
+  private msg = ''
 
   constructor(private el: HTMLElement, private onChanged: (s: Settings) => void) {
     el.addEventListener('click', (e) => void this.click(e.target as HTMLElement))
     el.addEventListener('change', (e) => void this.change(e.target as HTMLElement))
+    el.addEventListener('keydown', (e) => {
+      const t = e.target as HTMLElement
+      if (!t.classList.contains('pv-key') || e.key !== 'Enter') return
+      e.preventDefault()
+      const id = (t as HTMLInputElement).dataset.secret
+      this.el.querySelector<HTMLElement>(`[data-save-key="${id}"]`)?.click()
+    })
   }
 
   async load(): Promise<void> {
@@ -55,16 +63,12 @@ export class SettingsTab {
         <p class="wb-note">Notify when a task finishes, fails or waits for your approval, even when you are in another tab.</p>
         ${notif === 'granted' ? '<span class="wb-badge ok">On</span>' : notif === 'denied' ? '<span class="wb-badge bad">Blocked by the browser; allow it in the site settings</span>' : notif === 'unsupported' ? '<span class="wb-note">Not supported by this browser</span>' : '<button class="wb-btn sm primary" data-notif>🔔 Turn on notifications</button>'}
       </section>
-      <section class="pj-card">
-        <h3>AI providers</h3>
-        <p class="wb-note">Choose the AI per project or per agent in the project. API keys go in the file <code>.env</code> of AI-Worker.</p>
-        <div class="pv-list">${s.providers.map((p) => `
-          <div class="pv-row">
-            <span class="wb-badge ${p.available ? 'ok' : 'warn'}">${p.available ? '✓ Available' : 'Not installed'}</span>
-            <div class="q-main"><b>${esc(p.label)}</b><div class="wb-note">${esc(p.cost)}${p.vision ? '' : ' · no images'}${p.available ? '' : ` · needs ${esc(p.needs.join(', '))}`}<br>${p.models.map((m) => `<code>${esc(m)}</code>`).join(' ')}</div></div>
-            ${p.available ? `<button class="wb-btn sm" data-check="${esc(p.models[0])}">Test AI</button>` : ''}
-          </div>`).join('')}</div>
-        <div class="wb-note" id="st-check"></div>
+      <section class="pj-card" id="ai-providers">
+        <div class="bl-head"><h3>AI providers</h3><button class="wb-btn sm" data-refresh-ai>Refresh</button></div>
+        <p class="wb-note">Sign in here. Every agent's AI menu lists all of these, including ones that are not ready yet. A saved key stays in <code>.env</code> and is not shown again.</p>
+        ${this.isRemote ? '<p class="wb-note">Sign-in and keys are only entered on the computer that runs AI-Worker.</p>' : ''}
+        <div class="pv-list">${s.providers.map((p) => this.providerRow(p)).join('')}</div>
+        <div class="wb-note" id="st-check">${esc(this.msg)}</div>
       </section>
       <section class="pj-card">
         <div class="au-head"><h3>Audit log</h3>
@@ -81,16 +85,61 @@ export class SettingsTab {
     this.el.querySelector('#st-remote')?.replaceWith(this.remoteBox)
   }
 
+  private providerRow(p: Settings['providers'][number]): string {
+    const ready = p.available
+    const badge = ready ? '✓ Ready' : p.connect === 'cli' ? 'Sign in' : p.connect === 'key' ? 'Needs a key' : 'Check'
+    const keyBox = !this.isRemote && p.connect === 'key' && p.secret
+      ? `<input class="pv-key" type="${p.secret === 'AI_PROXY_BASE_URL' ? 'text' : 'password'}" data-secret="${esc(p.id)}" placeholder="${esc(p.secret)}" autocomplete="off" spellcheck="false">
+         <button class="wb-btn sm primary" data-save-key="${esc(p.id)}">Save key</button>`
+      : ''
+    const login = !this.isRemote && p.connect === 'cli'
+      ? `<button class="wb-btn sm primary" data-login="${esc(p.id)}">${ready ? 'Sign in again' : 'Sign in'}</button>`
+      : ''
+    return `<div class="pv-row pv-ai">
+      <span class="wb-badge ${ready ? 'ok' : 'warn'}">${badge}</span>
+      <div class="q-main"><b>${esc(p.label)}</b><div class="wb-note">${esc(p.cost)}${p.vision ? '' : ' · no images'}${ready ? '' : ` · needs ${esc(p.needs.join(', '))}`}<br>${p.models.map((m) => `<code>${esc(m)}</code>`).join(' ')}</div></div>
+      <div class="pv-act">${keyBox}${login}${ready ? `<button class="wb-btn sm" data-check="${esc(p.models[0])}">Test</button>` : ''}</div>
+    </div>`
+  }
+
+  private showMsg(html: string): void {
+    const box = this.el.querySelector('#st-check')
+    if (box) box.innerHTML = html
+  }
+
   private async click(t: HTMLElement): Promise<void> {
     if (t.closest('[data-notif]')) { await Notification.requestPermission(); this.render(); return }
+    if (t.closest('[data-refresh-ai]')) { this.msg = ''; await this.load(); return }
+    const login = t.closest<HTMLElement>('[data-login]')?.dataset.login
+    if (login) {
+      this.showMsg('Opening sign-in on this computer…')
+      try {
+        const r = await api<{ message: string }>('/api/settings/login', { provider: login })
+        this.msg = r.message
+        this.showMsg(esc(r.message))
+      } catch (e) { this.msg = (e as Error).message; this.showMsg(`<span class="wb-badge bad">${esc(this.msg)}</span>`) }
+      return
+    }
+    const save = t.closest<HTMLElement>('[data-save-key]')?.dataset.saveKey
+    if (save) {
+      const input = this.el.querySelector<HTMLInputElement>(`input[data-secret="${CSS.escape(save)}"]`)
+      const value = input?.value ?? ''
+      this.showMsg('Saving…')
+      try {
+        const r = await api<{ message: string }>('/api/settings/secret', { provider: save, value })
+        if (input) input.value = ''
+        this.msg = r.message
+        await this.load()
+      } catch (e) { this.msg = (e as Error).message; this.showMsg(`<span class="wb-badge bad">${esc(this.msg)}</span>`) }
+      return
+    }
     const m = t.closest<HTMLElement>('[data-check]')?.dataset.check
     if (m) {
-      const box = this.el.querySelector('#st-check')!
-      box.textContent = `Asking ${m}…`
+      this.showMsg(`Asking ${esc(m)}…`)
       try {
         const r = await api<{ ok: boolean; ms: number; message: string }>('/api/settings/check-ai', { model: m })
-        box.innerHTML = r.ok ? `<span class="wb-badge ok">✓ ${esc(m)} answered in ${r.ms} ms</span>` : `<span class="wb-badge bad">✗ ${esc(m)}: ${esc(r.message)}</span>`
-      } catch (e) { box.textContent = (e as Error).message }
+        this.showMsg(r.ok ? `<span class="wb-badge ok">✓ ${esc(m)} answered in ${r.ms} ms</span>` : `<span class="wb-badge bad">✗ ${esc(m)}: ${esc(r.message)}</span>`)
+      } catch (e) { this.showMsg(esc((e as Error).message)) }
     }
   }
 
@@ -100,6 +149,7 @@ export class SettingsTab {
 
   private async change(t: HTMLElement): Promise<void> {
     try {
+      if (t.classList.contains('pv-key')) return
       if (t.id === 'st-logp') { this.logProject = (t as HTMLSelectElement).value; this.log = await this.fetchLog(); this.render(); return }
       if (t.id === 'st-boot') {
         const on = (t as HTMLInputElement).checked

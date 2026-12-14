@@ -21,7 +21,7 @@ export function initCommand(): Command {
   return new Command('init')
     .description('Choose your trade(s) — software, design, video, accounting, finance… — and create the matching agents')
     .option('-t, --trade <ids>', 'Comma list of trade ids (skips the question)')
-    .option('-p, --provider <name>', 'claude-cli | deepseek | ai-proxy | anthropic | openai | google | ollama (skips the question)')
+    .option('-p, --provider <name>', 'claude-cli | grok-cli | xai | deepseek | ai-proxy | anthropic | openai | google | ollama (skips the question)')
     .option('--reasoning <model>', 'Model for planning/production agents')
     .option('--fast <model>', 'Model for reviewers')
     .option('-y, --yes', 'Accept defaults for anything not given')
@@ -131,18 +131,21 @@ async function pickModel(ask: Ask, label: string, recommended: number, tier: Mod
   return options[n] ?? options[0]
 }
 
-/** DeepSeek needs a key: offer to save it into .env (never printed back). */
+/** DeepSeek and Grok need a key: offer to save it into .env (never printed back). */
 async function ensureCredentials(ask: Ask, model: string): Promise<void> {
-  if (!model.startsWith('deepseek')) return
-  const v = process.env.DEEPSEEK_API_KEY
+  const envName = model.startsWith('deepseek') ? 'DEEPSEEK_API_KEY'
+    : model.startsWith('grok') && !model.startsWith('grok-cli') ? 'XAI_API_KEY' : ''
+  if (!envName) return
+  const v = process.env[envName]
   if (v && !/^your_/.test(v)) return
-  const key = (await ask(chalk.yellow('     DEEPSEEK_API_KEY is not set. Paste a key to save it to .env (Enter to skip): '))).trim()
+  const key = (await ask(chalk.yellow(`     ${envName} is not set. Paste a key to save it to .env (Enter to skip): `))).trim()
   if (!key) return
   const envFile = join(process.cwd(), '.env')
   const cur = existsSync(envFile) ? readFileSync(envFile, 'utf8') : ''
-  const next = /^DEEPSEEK_API_KEY=.*$/m.test(cur) ? cur.replace(/^DEEPSEEK_API_KEY=.*$/m, `DEEPSEEK_API_KEY=${key}`) : `${cur.replace(/\n?$/, '\n')}DEEPSEEK_API_KEY=${key}\n`
+  const line = new RegExp(`^${envName}=.*$`, 'm')
+  const next = line.test(cur) ? cur.replace(line, `${envName}=${key}`) : `${cur.replace(/\n?$/, '\n')}${envName}=${key}\n`
   writeFileSync(envFile, next)
-  process.env.DEEPSEEK_API_KEY = key
+  process.env[envName] = key
   console.log(chalk.green('     ✓ Saved to .env'))
 }
 

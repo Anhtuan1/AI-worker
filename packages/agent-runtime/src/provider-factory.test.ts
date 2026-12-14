@@ -22,6 +22,10 @@ describe('getProvider', () => {
     expect(p.providerName).toBe('ollama')
   })
 
+  it('returns xai provider for grok models', () => {
+    expect(getProvider('grok-4.7').providerName).toBe('xai')
+  })
+
   it('throws for unknown model', () => {
     expect(() => getProvider('unknown-model-xyz')).toThrow()
   })

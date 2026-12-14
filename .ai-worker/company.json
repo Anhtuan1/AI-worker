@@ -5,8 +5,8 @@
   ],
   "defaultTrade": "software",
   "models": {
-    "reasoning": "claude-cli/sonnet",
-    "fast": "claude-cli/haiku"
+    "reasoning": "grok-cli/grok-4.7",
+    "fast": "grok-cli/grok-4.7-build-fast"
   },
   "createdAt": "2026-12-11T16:47:14.673Z"
 }

@@ -44,7 +44,7 @@ export class Wizard {
     this.hidden.clear()
     try {
       const [st, tpl] = await Promise.all([api<{ providers: ProviderInfo[] }>('/api/settings'), api<AgentTemplate[]>('/api/agent-templates').catch(() => [])])
-      this.available = [...new Set(st.providers.filter((p) => p.available).flatMap((p) => p.models))]
+      this.available = [...new Set(st.providers.flatMap((p) => p.models))]
       this.templates = tpl
       const cli = st.providers.find((p) => p.available)
       if (cli && !this.available.includes(this.models.reasoning)) this.models = { reasoning: cli.models[0], fast: cli.models[1] ?? cli.models[0] }
@@ -126,6 +126,7 @@ export class Wizard {
         <label>Default AI for reasoning work<select id="wz-m-r">${opt(this.models.reasoning, this.models.reasoning)}</select></label>
         <label>Default AI for fast / cheap work<select id="wz-m-f">${opt(this.models.fast, this.models.fast)}</select></label>
       </div>
+      <p class="wb-note">Every AI is listed, including ones that still need a sign-in. Connect them under Settings → AI providers.</p>
       ${this.team.length ? flowDiagram(pseudo, keys) : ''}
       <div class="tm-grid">${this.team.map((a, i) => `
         <div class="tm-card ${a.reviewer ? 'rev' : ''}" style="--c:${COLORS[i % COLORS.length]}">

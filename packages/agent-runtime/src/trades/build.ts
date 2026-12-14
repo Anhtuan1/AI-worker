@@ -25,7 +25,9 @@ export class TradeAgent extends BaseAgent {
 export function providerOf(model: string): ProviderName {
   if (model.startsWith('claude-cli/')) return 'claude-cli'
   if (model.startsWith('claude')) return 'anthropic'
+  if (model === 'grok-cli' || model.startsWith('grok-cli/')) return 'grok-cli'
   if (model.startsWith('deepseek')) return 'deepseek'
+  if (model.startsWith('grok')) return 'xai'
   if (model.startsWith('gemini')) return 'google'
   if (model.startsWith('ollama/')) return 'ollama'
   return 'openai'

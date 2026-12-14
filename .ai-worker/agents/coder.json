@@ -3,8 +3,8 @@
   "name": "Coder",
   "emoji": "⚡",
   "role": "Writes the code and the tests from the plan.",
-  "model": "claude-sonnet-4-6",
-  "provider": "anthropic",
+  "model": "grok-cli/grok-4.7",
+  "provider": "grok-cli",
   "tools": [
     "fs_read",
     "fs_write"

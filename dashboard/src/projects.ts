@@ -196,7 +196,7 @@ export class Projects {
         <h3>Project AI</h3>
         <div class="wb-two">${this.modelInputs('pj', p.models ?? {})}</div>
         <div class="wb-actions"><button class="wb-btn sm" data-save-models>Save project AI</button><span class="wb-note" id="pj-msg"></span></div>
-        <p class="wb-note">Default workflow: <b>${esc(trade?.name ?? p.defaultTrade ?? '')}</b>. Change the workflow, add agents, set each agent's AI, skills and chat in the tab "Workflow & Agent".</p>
+        <p class="wb-note">Default workflow: <b>${esc(trade?.name ?? p.defaultTrade ?? '')}</b>. Each agent's own AI is on the Team tab. Sign in, or save an API key, under Settings → AI providers.</p>
       </section>`}`
   }
 

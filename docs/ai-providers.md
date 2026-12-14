@@ -14,16 +14,24 @@
 ```
 
 - Type a **number** to pick a provider and then one of its models, or type any **model id**.
-- If you choose DeepSeek and there is no key, init asks for it and saves it to `.env` without printing it back.
+- If you choose DeepSeek or Grok and there is no key, init asks for it and saves it to `.env` without printing it back.
 - Answer `y` to give single agents their own model. A common split: DeepSeek for writers, Claude CLI for reviewers and anything that looks at images. The choices are saved to `.ai-worker/agents/<id>.json`.
-- Non-interactive: `ai-worker init --provider claude-cli --yes`, or `--reasoning deepseek-chat --fast claude-cli/haiku`.
+- Non-interactive: `ai-worker init --provider claude-cli --yes`, or `--provider xai`, or `--reasoning grok-4.7 --fast grok-4.3`.
+
+## From the dashboard
+
+**Settings → AI providers** is where you sign in. Claude CLI and Grok CLI have **Sign in** (a window opens on this computer). The other providers have a key field; the key is written to `.env` and the running dashboard uses it immediately. It is not shown again.
+
+On a project's **Team** tab, each agent's **AI** menu lists every provider, including ones that are not signed in yet. **Sign in to an AI** on that tab opens Settings.
 
 ## Providers
 
 | Provider | Model ids | Needs | Images (screen control) |
 |---|---|---|---|
 | Claude CLI | `claude-cli/sonnet`, `claude-cli/haiku`, `claude-cli/opus` | Claude Code installed and logged in (`claude`); optional `CLAUDE_CLI_PATH` | yes |
+| Grok CLI | `grok-cli/grok-4.7`, `grok-cli/grok-4.7-build-fast`, `grok-cli/grok-4.6` | Grok CLI installed and logged in (`grok login`); optional `GROK_CLI_PATH` | yes |
 | DeepSeek | `deepseek-chat`, `deepseek-reasoner` | `DEEPSEEK_API_KEY` | **no** |
+| Grok (xAI) | `grok-4.7`, `grok-4.3`, `grok-4.20` | `XAI_API_KEY` | yes |
 | AI proxy | `claude-…` | `AI_PROXY_BASE_URL`, `AI_PROXY_API_KEY`, `AI_PROXY_FORMAT` | yes |
 | Anthropic | `claude-sonnet-4-6`, `claude-haiku-4-5` | `ANTHROPIC_API_KEY` | yes |
 | OpenAI | `gpt-4o`, `gpt-4o-mini`, `o3…` | `OPENAI_API_KEY` | yes |
@@ -34,4 +42,14 @@
 
 Each call runs `claude -p` headless with no tools, no session saved and your settings not loaded. It sends `--system-prompt` and stream-json input (text plus images), and reads the `result` line. It uses your Claude Code login: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` from `.env` are removed for the child process, because placeholder keys would override the login. Set `CLAUDE_CLI_USE_ENV_KEY=1` to keep them.
 
-Test one model: `ai-worker check-ai claude-cli/haiku`, `ai-worker check-ai deepseek-chat`.
+Test one model: `ai-worker check-ai claude-cli/haiku`, `ai-worker check-ai deepseek-chat`, `ai-worker check-ai grok-4.7`.
+
+### Grok CLI details
+
+Each call runs `grok -p` headless: one turn, no tools, no memory, plan permission, and a fresh working directory so it cannot edit the project. Model ids are `grok-cli/<id>` where `<id>` is a name from `grok models` (`grok-4.7` by default, `grok-4.7-build-fast` for review and light work). Screenshots go through `--image`. The child process drops `XAI_API_KEY` so a placeholder in `.env` does not override the grok.com login. Set `GROK_CLI_USE_ENV_KEY=1` to keep it. Set `GROK_CLI_PATH` if `grok` is not on `PATH`.
+
+Test: `ai-worker check-ai grok-cli/grok-4.7`.
+
+### Grok API details
+
+Set `XAI_API_KEY` in `.env` (from [console.x.ai](https://console.x.ai)). Calls go to `https://api.x.ai/v1`. Override the host with `XAI_BASE_URL` if you use a proxy. `grok-4.7` is the default for planning and production; `grok-4.3` is the cheaper fast model. Both accept screenshots, so they can drive screen control. Saving the key from Settings applies it immediately. A key edited in `.env` by hand is picked up the next time the dashboard starts.

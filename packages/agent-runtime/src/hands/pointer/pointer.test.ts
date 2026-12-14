@@ -163,6 +163,8 @@ describe('claude-cli provider', () => {
   it('routes model ids to providers and knows which can see images', () => {
     expect(getProvider('claude-cli/sonnet').providerName).toBe('claude-cli')
     expect(getProvider('deepseek-chat').providerName).toBe('deepseek')
+    expect(getProvider('grok-4.7').providerName).toBe('xai')
+    expect(supportsImages('grok-4.7')).toBe(true)
     expect(getProvider('claude-sonnet-4-6').providerName).toBe('anthropic')
     expect(supportsImages('claude-cli/opus')).toBe(true)
     expect(supportsImages('deepseek-chat')).toBe(false)

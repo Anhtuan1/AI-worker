@@ -2,7 +2,7 @@
 export type CoreAgentId = 'pm' | 'po' | 'planner' | 'coder' | 'reviewer' | 'reporter'
 /** Any agent id: a core agent, or one declared by a trade pack (e.g. 'bookkeeper', 'editor') */
 export type AgentId = CoreAgentId | (string & {})
-export type ProviderName = 'anthropic' | 'openai' | 'google' | 'ollama' | 'claude-cli' | 'deepseek'
+export type ProviderName = 'anthropic' | 'openai' | 'google' | 'ollama' | 'claude-cli' | 'deepseek' | 'xai' | 'grok-cli'
 export type AgentStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error'
 export type PresetName = 'dev' | 'report' | 'video' | 'full' | 'custom'
 export type QuestionPriority = 'low' | 'medium' | 'high'
