@@ -14,7 +14,7 @@ ai-worker start --trade accounting --task "Draft entries for these receipts"
 
 | Trade | Status | Team | Deliverable | Machine checks |
 |---|---|---|---|---|
-| `software` — Phát triển phần mềm | ready | PM → Planner → Coder → Reviewer | Source + tests; push/PR after approval | files-present |
+| `software` — Phát triển phần mềm | ready | PM → Planner → Coder → Reviewer → Tester | Source + tests, then a browser check with screenshots; push/PR after approval | files-present |
 | `design` — Thiết kế | ready | Design lead → Brand system → UI builder → Design reviewer | DESIGN.md, tokens.css, HTML prototype | html-present, files-present |
 | `video` — Sản xuất video | preview | Producer → Scriptwriter → Editor → Video reviewer | script.md, shotlist.md, timeline.json | json-valid, timeline-schema (measures duration) |
 | `content` — Nội dung & marketing | ready | Strategist → Writer → Editor | calendar.csv + one file per post | csv-valid, files-present |
@@ -32,11 +32,16 @@ output/<time>-<trade>-<run>/
   checks.json         deterministic check results
   deliverables/       files the agents delivered (```file:<path> blocks)
   steps/01-<agent>.md every agent's full answer, including revisions
+  browser/            screenshots from the software tester, when it ran a scenario
 ```
+
+The same run also writes `reports/ui/<feature>/latest/` in the project (`report.md`, `report.json`, and the screenshots). `reports/README.md` is the index. The pass line comes from the planner's `acceptance.json`, and the runner prints a hash of that file. A tester that delivers the acceptance file or the feature map is rejected. `features.map.json` records each feature's path. The runner can launch `node server.mjs` or `pnpm run dev` and stop it when the check ends. It also adds boundary samples on top of the planner's property list, and records HTTP errors in the report. A bug that is still on the page is stored under `reports/ui/<feature>/before/`.
+
+Before a reviewer that does not drive the browser, delivered `*.test.mjs` files run with `node --test`. A failed test or a secret-shaped string overrides an approval. No test file means the test check is unchecked, not passed.
 
 Agents deliver files as fenced blocks with the info string `file:<relative path>`. Paths that leave the folder (`../`, absolute) are dropped.
 
-Reviewer agents (`receivesChecks`) get the machine-check report in their input. If a reviewer answers `VERDICT: REJECT`, the nearest producer before it revises with the review as feedback, then the reviewer runs again (one round by default).
+Reviewer agents (`receivesChecks`) get the machine-check report in their input. If a reviewer answers `VERDICT: REJECT`, the nearest producer before it revises with the review as feedback, then the reviewer runs again (one round by default; the software pack allows two). The software tester is a reviewer too: it sends a failed browser check back to the coder, then runs the scenario again. A browser agent cannot approve a run unless the runner printed `RESULT: PASS` from the planner's acceptance file (`selfGraded: no`).
 
 ## Models
 

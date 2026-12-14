@@ -7,7 +7,8 @@ import { RulesEngine } from './rules-engine.js'
 import { addLessons, extractLessons, lessonsFor } from './lessons.js'
 import { basename, join } from 'path'
 import { mkdirSync, writeFileSync } from 'fs'
-import { ArtifactSet, composeInput, rejected, saveStep, writeSummary, type StepRecord } from './trade-run.js'
+import { ArtifactSet, composeInput, ensureBrowserVerdict, rejected, saveStep, writeSummary, type StepRecord } from './trade-run.js'
+import { ensureMachineVerdict, inspectDelivered } from './test-run.js'
 import { extractRuns, formatResults, runCommand, shellPolicy, type ShellPolicy } from './shell.js'
 
 export interface TradeRunOptions {
@@ -127,7 +128,11 @@ export class PipelineEngine extends EventEmitter {
 
     const runStep = async (agent: BaseAgent, revision: number, feedback?: string): Promise<StepRecord> => {
       await this.waitIfPaused()
-      const checks = agent.config.receivesChecks ? artifacts.check(pack) : undefined
+      const machine = agent.config.receivesChecks && !agent.config.hands?.includes('browser')
+        ? await inspectDelivered(join(outputDir, 'deliverables'), artifacts.all())
+        : []
+      const packChecks = agent.config.receivesChecks ? artifacts.check(pack) : undefined
+      const checks = packChecks ? [...packChecks, ...machine] : undefined
       const own = agent.config.shellAllow
       const shell = policy && agent.config.hands?.includes('shell')
         ? (own ? { ...policy, allow: own.map((r) => new RegExp(`^(?:${r})$`)) } : policy)
@@ -160,6 +165,15 @@ export class PipelineEngine extends EventEmitter {
         files.push(...artifacts.add(next))
         output += `\n\n${TRANSCRIPT_MARK} turn ${turn + 1}\n${next}`
       }
+      if (machine.some((check) => check.status === 'fail')) {
+        const forced = ensureMachineVerdict(output, machine)
+        if (forced !== output) this.emitLog(agent.config.id, 'machine check did not pass — verdict is REJECT')
+        output = forced
+      }
+      const earlier = steps.filter((step) => step.agentId !== agent.config.id)
+      const checked = ensureBrowserVerdict(output, agent.config.hands, artifacts.all().map((a) => a.path), earlier)
+      if (checked !== output) this.emitLog(agent.config.id, 'browser check did not pass — verdict is REJECT')
+      output = checked
       const rec: StepRecord = { agentId: agent.config.id, name: agent.config.name, output, files: [...new Set(files)], revision }
       steps.push(rec)
       outputs[revision ? `${agent.config.id}#${revision}` : agent.config.id] = output

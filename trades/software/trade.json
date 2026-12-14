@@ -4,10 +4,10 @@
   "company": "company.software",
   "name": "Software development",
   "name_vi": "Phát triển phần mềm",
-  "description": "Plan, write and review code with tests; push and PR wait for your approval.",
-  "description_vi": "Lập kế hoạch, viết code kèm test, review; push và PR chờ bạn duyệt.",
+  "description": "Plan, write and review code, then check the interface in a browser; push and PR wait for your approval.",
+  "description_vi": "Lập kế hoạch, viết code, review, rồi kiểm tra giao diện trên trình duyệt; push và PR chờ bạn duyệt.",
   "status": "ready",
-  "deliverable": "Source files with tests, a review report, and (after approval) a branch + PR",
+  "deliverable": "Source files with tests, a review report, and a browser check with screenshots",
   "missingHands": [],
   "agents": [
     {
@@ -72,13 +72,32 @@
       ],
       "color": "#ff6600",
       "receivesChecks": true
+    },
+    {
+      "id": "tester",
+      "name": "Tester",
+      "emoji": "🧪",
+      "role": "Launches the local app, follows the feature map, and grades the planner's acceptance file. Screenshots go in reports/ui.",
+      "tier": "reasoning",
+      "tools": [
+        "fs_read"
+      ],
+      "hands": [
+        "browser",
+        "shell",
+        "text"
+      ],
+      "color": "#c084fc",
+      "receivesChecks": true,
+      "sendBackTo": "coder"
     }
   ],
   "pipeline": [
     "pm",
     "planner",
     "coder",
-    "reviewer"
+    "reviewer",
+    "tester"
   ],
   "checks": [
     {
@@ -98,8 +117,22 @@
     {
       "id": "no-secrets",
       "description": "No keys, tokens or passwords in code or logs"
+    },
+    {
+      "id": "ui-checked",
+      "description": "A page is not done until the runner launches or opens it, grades the planner's acceptance.json, and writes screenshots under reports/ui. The tester does not write the pass line. Skip only when the task has no interface."
     }
   ],
+  "maxRevisions": 2,
+  "shell": {
+    "cwd": ".",
+    "allow": [
+      "node \\{pack\\}/tools/browser-run\\.mjs find",
+      "node \\{pack\\}/tools/browser-run\\.mjs run [^ ]+( [^ ]+)?"
+    ],
+    "timeoutSec": 180,
+    "maxTurns": 4
+  },
   "starterTasks": [
     "Add a REST endpoint for user sign-up with validation and tests",
     "Fix the bug described in Jira PROJ-42"

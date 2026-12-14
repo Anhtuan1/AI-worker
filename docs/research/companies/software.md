@@ -24,7 +24,9 @@ This is the trade the spec describes best: PM, Planner, Coder, Reviewer, Jira, G
 
 ## Agents
 
-Keep PM, PO, Planner, Coder, and Reviewer. Add one role when a deploy slice exists: `release`. It runs only after machine tests are green and the person has confirmed the environment.
+Keep PM, PO, Planner, Coder, and Reviewer. The software pack also runs Tester after the reviewer. Planner writes `features.map.json` and `acceptance.json`. Tester launches the local app (or opens HTML), follows the map, and runs property samples from the acceptance file. The runner writes `reports/ui/<feature>/latest`. A self-graded pass line is a fail. `RESULT: FAIL` sends the work back to Coder, then Tester runs again. Pay, delete, and deploy stay human gates. This is the interface check. It is not `test_run`: unit tests and lint are still not executed as their own hand.
+
+Add one role when a deploy slice exists: `release`. It runs only after machine tests are green and the person has confirmed the environment.
 
 Coder writes in the run workspace or worktree. It does not push straight to the default branch. The reviewer receives the diff plus the test result. With no test result the status is `unchecked`, even if the reviewer praises the code.
 

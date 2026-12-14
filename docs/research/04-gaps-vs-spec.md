@@ -55,7 +55,7 @@ Putting those into plan 1 delays the kernel and still skips the job contract. Th
 ## Order after plan 1
 
 1. Job contract and shared artifacts (`company.ops` as folders and JSON, with no invoice portal yet).
-2. `test_run` for software, and a reviewer that reads the report.
+2. A project-wide lint and CI hand is still open. Delivered `*.test.mjs` files now run under `node --test` before a non-browser reviewer, and a secret scan rejects key-shaped text in delivered files. The browser check launches the app, grades the planner's acceptance file (the tester cannot deliver that file), adds boundary samples, and writes `reports/ui`. It does not replace a repo-wide `test_run`.
 3. `figma_write` on a draft page, one login-form task, with a diff. That is the first design slice in `companies/design.md`.
 4. `hand.pointer` as a one-action fallback, with a log and a take-the-mouse control.
 5. Video timeline and preview, and only then show preset `video`.

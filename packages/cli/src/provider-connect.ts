@@ -27,20 +27,33 @@ function envLine(name: string, value: string): string {
   return `${name}=${value}`
 }
 
+/** Write allowed env vars in one pass. Values are not included in the error text. */
+export function writeEnvVars(updates: Record<string, string>, allow: Set<string>, file = workerEnvFile()): void {
+  const entries = Object.entries(updates)
+  if (!entries.length) throw new Error('Paste a key first')
+  for (const [name, value] of entries) {
+    if (!allow.has(name)) throw new Error('This value cannot be saved')
+    const v = value.trim()
+    if (!v) throw new Error('Paste a key first')
+    if (v.length > 2000) throw new Error('That value is too long')
+    if (/[\r\n\0]/.test(v)) throw new Error('The key cannot contain a new line')
+    updates[name] = v
+  }
+  let body = (existsSync(file) ? readFileSync(file, 'utf8') : '').replace(/\s*$/, '')
+  for (const [name, value] of Object.entries(updates)) {
+    const line = new RegExp(`^${name}=.*$`, 'm')
+    const next = envLine(name, value)
+    body = line.test(body) ? body.replace(line, next) : `${body}${body ? '\n' : ''}${next}`
+    process.env[name] = value
+  }
+  writeFileSync(file, body + '\n', { mode: 0o600 })
+  try { chmodSync(file, 0o600) } catch { /* Windows may refuse the mode */ }
+}
+
 /** Write one allowed env var. The value is not included in the error text. */
 export function saveEnvSecret(name: string, value: string, file = workerEnvFile()): void {
   if (!ALLOWED.has(name)) throw new Error('This AI does not use a key')
-  const v = value.trim()
-  if (!v) throw new Error('Paste a key first')
-  if (v.length > 2000) throw new Error('That value is too long')
-  if (/[\r\n\0]/.test(v)) throw new Error('The key cannot contain a new line')
-  const cur = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const body = cur.replace(/\s*$/, '')
-  const line = new RegExp(`^${name}=.*$`, 'm')
-  const next = `${line.test(body) ? body.replace(line, envLine(name, v)) : `${body}${body ? '\n' : ''}${envLine(name, v)}`}\n`
-  writeFileSync(file, next, { mode: 0o600 })
-  try { chmodSync(file, 0o600) } catch { /* Windows may refuse the mode */ }
-  process.env[name] = v
+  writeEnvVars({ [name]: value }, ALLOWED, file)
 }
 
 const LOGIN: Record<string, { bin: string; pathEnv: string; args: string[]; installed: () => boolean; missing: string }> = {

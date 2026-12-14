@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { basename, join, resolve } from 'path'
-import { listTradePacks, getTradePack, agentInstructions, tradeAgentConfigs, PROVIDERS, providerAvailability, getProvider, TradeAgent, providerOf } from '@ai-worker/agent-runtime'
+import { listTradePacks, getTradePack, agentInstructions, tradeAgentConfigs, PROVIDERS, providerAvailability, getProvider, TradeAgent, providerOf, ollamaReachable } from '@ai-worker/agent-runtime'
 import type { PipelineEngine } from '@ai-worker/pipeline-engine'
 import type { ControlProject, RunControl, TeamAgent } from '@ai-worker/dashboard-server'
 import type { ModelTier } from '@ai-worker/shared'
@@ -14,6 +14,7 @@ import { listAgentTemplates, saveAgentTemplate, removeAgentTemplate, draftAgent 
 import { scanProject, proposeTeam } from './project-scan.js'
 import { writeTeamWorkflow, readProfile, writeProfile, addPrivate } from './project-team.js'
 import { learnFromRun } from './agent-learning.js'
+import { connectIntegration } from './integration-connect.js'
 import { PROVIDER_SECRET, saveEnvSecret, startProviderLogin } from './provider-connect.js'
 
 const FALLBACK_MODELS: Record<ModelTier, string> = { reasoning: 'claude-cli/sonnet', fast: 'claude-cli/haiku' }
@@ -200,8 +201,10 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
       writeFileSync(join(configDir, 'company.json'), JSON.stringify(company, null, 2) + '\n')
     },
 
-    providers() {
+    async providers() {
       const ok = providerAvailability()
+      // The catalog treats Ollama as always offered. The Settings badge follows a live check.
+      ok.ollama = await ollamaReachable()
       return PROVIDERS.map((p) => ({
         id: p.id, label: p.label, cost: p.cost, available: !!ok[p.id], needs: p.needs, vision: p.vision,
         models: [...new Set([p.models.reasoning, p.models.fast, ...p.more])],
@@ -216,6 +219,7 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
       return { message: `Saved ${name}. This dashboard can use it now.` }
     },
     startProviderLogin,
+    connectIntegration,
 
     workflows: (project) => listWorkflows(conf(project)),
     saveWorkflow: (project, trade, patch) => saveWorkflow(conf(project), trade, patch),

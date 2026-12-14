@@ -44,6 +44,7 @@ export function describeChange(path: string, body: Record<string, unknown>): { a
   if (path === '/api/settings') return { action: 'Changed settings', detail: JSON.stringify(body) }
   if (path === '/api/settings/secret') return { action: 'Saved an AI key', detail: short(body.provider) }
   if (path === '/api/settings/login') return { action: 'Started AI sign-in', detail: short(body.provider) }
+  if (path === '/api/integrations/connect') return { action: 'Connected an integration', detail: short(body.id) }
   if (path === '/api/settings/autostart') return { action: body.enabled ? 'Turned on start with Windows' : 'Turned off start with Windows' }
   if (path === '/api/projects') return { action: 'Add project', detail: short(body.path) }
   if (path === '/api/runs') return { action: 'Gave task', project: short(body.project), detail: `${short(body.trade)}: ${short(body.task)}${body.deploy ? ' (+ deploy)' : ''}` }

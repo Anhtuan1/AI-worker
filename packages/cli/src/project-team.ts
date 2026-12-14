@@ -17,6 +17,8 @@ export interface TeamAgentInput {
 /** Commands every team agent may run: read the project (private files hidden) and check syntax. */
 export const TEAM_SHELL_ALLOW = [
   'node \\{pack\\}/tools/peek\\.mjs (tree|read|grep|log|runs|run)( [^ ]+){0,2}',
+  'node \\{pack\\}/tools/browser-run\\.mjs find',
+  'node \\{pack\\}/tools/browser-run\\.mjs run [^ ]+( [^ ]+)?',
   'php -l [^ ]+',
   'node --check [^ ]+',
   'git (status|diff)( [^ ]+){0,2}',
@@ -72,6 +74,8 @@ export function writeTeamWorkflow(configDir: string, input: { id?: string; name:
   // The read-only project viewer (same one the PO uses)
   const peek = builtinTradesDir() && join(builtinTradesDir()!, 'po', 'tools', 'peek.mjs')
   if (peek && existsSync(peek)) copyFileSync(peek, join(dir, 'tools', 'peek.mjs'))
+  const browser = builtinTradesDir() && join(builtinTradesDir()!, 'software', 'tools', 'browser-run.mjs')
+  if (browser && existsSync(browser)) copyFileSync(browser, join(dir, 'tools', 'browser-run.mjs'))
   return { id, ids }
 }
 

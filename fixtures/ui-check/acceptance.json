@@ -1,0 +1,15 @@
+{
+  "feature": "save-note",
+  "authoredBy": "planner",
+  "mustSee": ["Saved"],
+  "mustAbsent": ["Could not save"],
+  "bugSeen": ["Could not save"],
+  "properties": [
+    {
+      "fill": { "label": "Note" },
+      "samples": ["", "a", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+      "then": { "do": "click", "text": "Save" },
+      "mustSee": "Saved"
+    }
+  ]
+}

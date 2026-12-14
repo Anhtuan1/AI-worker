@@ -46,7 +46,7 @@ Test one model: `ai-worker check-ai claude-cli/haiku`, `ai-worker check-ai deeps
 
 ### Grok CLI details
 
-Each call runs `grok -p` headless: one turn, no tools, no memory, plan permission, and a fresh working directory so it cannot edit the project. Model ids are `grok-cli/<id>` where `<id>` is a name from `grok models` (`grok-4.7` by default, `grok-4.7-build-fast` for review and light work). Screenshots go through `--image`. The child process drops `XAI_API_KEY` so a placeholder in `.env` does not override the grok.com login. Set `GROK_CLI_USE_ENV_KEY=1` to keep it. Set `GROK_CLI_PATH` if `grok` is not on `PATH`.
+Each call runs `grok -p` headless as a plain model. Plan mode is off and the built-in tools are disallowed: plan mode starts the Grok Build agent, and `--max-turns 1` then exits with `max turns reached` as soon as that agent calls a tool, before it writes the answer. Up to 4 turns are allowed so a refused tool call can still be followed by the text. Memory is off, and the working directory is a fresh temp folder. Model ids are `grok-cli/<id>` where `<id>` is a name from `grok models` (`grok-4.7` by default, `grok-4.7-build-fast` for review and light work). Screenshots go through `--image`. The child process drops `XAI_API_KEY` so a placeholder in `.env` does not override the grok.com login. Set `GROK_CLI_USE_ENV_KEY=1` to keep it. Set `GROK_CLI_PATH` if `grok` is not on `PATH`.
 
 Test: `ai-worker check-ai grok-cli/grok-4.7`.
 

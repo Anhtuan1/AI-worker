@@ -627,6 +627,13 @@ Promise.all([
   state.update({ integrations, notifications })
 }).catch(() => { /* server without Plan 3 endpoints — keep defaults */ })
 
+window.addEventListener('aiw-integrations', () => {
+  fetch(`${apiBase}/api/integrations`)
+    .then((r) => r.json() as Promise<IntegrationStatus[]>)
+    .then((integrations) => state.update({ integrations }))
+    .catch(() => {})
+})
+
 ws.on('approval', () => loadApprovals())
 
 // Approval requests come from the MCP server process (separate from this server), so poll

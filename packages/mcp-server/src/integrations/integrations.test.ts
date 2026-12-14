@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { describe, it, expect } from 'vitest'
 import { GithubClient } from './github.js'
 import { JiraClient, adfToText, textToAdf } from './jira.js'
@@ -145,6 +148,15 @@ describe('integrationStatus', () => {
 
   it('reports connected and webhook-secured', () => {
     const s = integrationStatus({ GITHUB_TOKEN: 'ghp_x', GITHUB_WEBHOOK_SECRET: 's' })
-    expect(s.find((i) => i.id === 'github')).toMatchObject({ connected: true, webhookSecured: true, missing: [] })
+    expect(s.find((i) => i.id === 'github')).toMatchObject({ connected: true, webhookSecured: true, missing: [], cli: false })
+  })
+
+  it('reports the GitHub CLI only when gh is on PATH', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aiw-gh-'))
+    writeFileSync(join(dir, 'gh'), '')
+    const withCli = integrationStatus({ PATH: dir })
+    expect(withCli.find((i) => i.id === 'github')?.cli).toBe(true)
+    expect(withCli.find((i) => i.id === 'jira')?.cli).toBeUndefined()
+    expect(integrationStatus({ PATH: '' }).find((i) => i.id === 'github')?.cli).toBe(false)
   })
 })

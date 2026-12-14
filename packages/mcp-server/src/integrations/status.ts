@@ -1,4 +1,11 @@
+import { existsSync } from 'fs'
+import { delimiter, join } from 'path'
 import type { IntegrationStatus, IntegrationId } from '@ai-worker/shared'
+
+function githubCliOnPath(env: NodeJS.ProcessEnv): boolean {
+  const exts = process.platform === 'win32' ? ['.exe', '.cmd', ''] : ['']
+  return (env.PATH ?? env.Path ?? '').split(delimiter).some((d) => d && exts.some((e) => existsSync(join(d, 'gh' + e))))
+}
 
 const SPEC: Array<{ id: IntegrationId; name: string; api: string[]; webhook?: string }> = [
   { id: 'github', name: 'GitHub', api: ['GITHUB_TOKEN'], webhook: 'GITHUB_WEBHOOK_SECRET' },
@@ -17,6 +24,7 @@ export function integrationStatus(env: NodeJS.ProcessEnv = process.env): Integra
       connected: missing.length === 0,
       webhookSecured: !!s.webhook && !isPlaceholder(env[s.webhook]),
       missing,
+      ...(s.id === 'github' ? { cli: githubCliOnPath(env) } : {}),
     }
   })
 }

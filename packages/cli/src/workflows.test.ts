@@ -151,6 +151,8 @@ describe('new project: scan and team', () => {
     expect(w.agents.find((a) => a.id === 'seo')!.from).toBeUndefined()
     expect(w.agents.find((a) => a.id === 'kiem-thu')).toMatchObject({ receivesChecks: true, sendBackTo: 'lap-trinh-php' })
     expect(w.shellAllow[0]).toContain('peek')
+    expect(w.shellAllow.some((a) => a.includes('browser-run'))).toBe(true)
     expect(existsSync(join(configDir, 'trades', t.id, 'tools', 'peek.mjs'))).toBe(true)
+    expect(existsSync(join(configDir, 'trades', t.id, 'tools', 'browser-run.mjs'))).toBe(true)
   })
 })

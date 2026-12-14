@@ -91,10 +91,10 @@ export class SidebarLeft {
         <h4>Integrations</h4>
         <div class="integration-grid">
           ${integrations.map((i) => `
-            <div class="integration-item ${i.connected ? 'connected' : ''}"
-                 title="${escapeHtml(i.connected ? 'API connected' + (i.webhookSecured ? ', webhook secured' : '') : 'Missing: ' + i.missing.join(', '))}">
+            <button type="button" class="integration-item ${i.connected ? 'connected' : ''}" data-int="${escapeHtml(i.id)}"
+                 title="${escapeHtml(i.connected ? 'Connected' + (i.webhookSecured ? ', webhook secured' : '') + '. Click to manage.' : 'Not connected. Click to add ' + (i.missing.join(', ') || 'credentials'))}">
               <div class="i-dot"></div>${escapeHtml(i.name)}
-            </div>
+            </button>
           `).join('')}
         </div>
       </div>
@@ -147,6 +147,12 @@ export class SidebarLeft {
       el.addEventListener('click', () => this.onOpenRun(el.dataset.histProject!, el.dataset.hist!)))
     this.el.querySelector('#questions-toggle')?.addEventListener('click', this.onShowQuestions)
     this.el.querySelector('#notif-read')?.addEventListener('click', this.onMarkRead)
+    this.el.querySelectorAll<HTMLElement>('[data-int]').forEach((el) =>
+      el.addEventListener('click', () => {
+        sessionStorage.setItem('aiw.scroll', 'integrations')
+        if (location.hash === '#/settings') window.dispatchEvent(new CustomEvent('aiw-open-integrations'))
+        else location.hash = '#/settings'
+      }))
     this.el.querySelectorAll<HTMLElement>('[data-approve]').forEach((el) =>
       el.addEventListener('click', () => this.onDecide(el.dataset.approve!, 'approve')))
     this.el.querySelectorAll<HTMLElement>('[data-reject]').forEach((el) =>

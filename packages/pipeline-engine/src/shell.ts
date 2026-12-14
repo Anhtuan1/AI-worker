@@ -1,6 +1,17 @@
 import { spawn } from 'child_process'
+import { existsSync } from 'fs'
 import { isAbsolute, resolve } from 'path'
+import { fileURLToPath } from 'url'
 import type { ShellPolicySpec } from '@ai-worker/shared'
+
+/** The runner imports this built module. Vitest executes the TypeScript source, so the dist file is the fallback. */
+function uiCheckModule(): string | undefined {
+  const beside = fileURLToPath(new URL('./ui-check.js', import.meta.url))
+  if (existsSync(beside)) return beside
+  const built = fileURLToPath(new URL('../dist/ui-check.js', import.meta.url))
+  if (existsSync(built)) return built
+  return undefined
+}
 
 /**
  * The "shell" hand: an agent writes ```run blocks (one command per line); the engine runs
@@ -81,7 +92,11 @@ export function runCommand(cmd: string, policy: ShellPolicy, vars: Record<string
   const viaCmd = process.platform === 'win32' && /^(npm|npx|pnpm)$/i.test(argv[0])
   return new Promise((done) => {
     let out = ''
-    const child = spawn(argv[0], argv.slice(1), { cwd: policy.cwd, windowsHide: true, shell: viaCmd, env: { ...process.env, FORCE_COLOR: '0' } })
+    const uiCheck = uiCheckModule()
+    const child = spawn(argv[0], argv.slice(1), {
+      cwd: policy.cwd, windowsHide: true, shell: viaCmd,
+      env: { ...process.env, FORCE_COLOR: '0', ...(uiCheck ? { AI_WORKER_UI_CHECK: uiCheck } : {}) },
+    })
     const add = (b: Buffer) => { out += b.toString('utf8'); if (out.length > 4 * MAX_OUTPUT) out = out.slice(-2 * MAX_OUTPUT) }
     child.stdout.on('data', add)
     child.stderr.on('data', add)

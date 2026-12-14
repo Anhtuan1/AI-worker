@@ -1,6 +1,24 @@
 // "Settings" tab: parallel limit, master always-on switch, AI providers with a test button, notifications.
 import { api, esc, type Settings, type AuditEntry, type Autostart } from './api.js'
 import { RemotePanel } from './remote-panel.js'
+import type { IntegrationStatus } from '../../packages/shared/src/types.js'
+
+const IG_FIELDS: Record<string, Array<{ name: string; secret: boolean }>> = {
+  github: [{ name: 'GITHUB_TOKEN', secret: true }, { name: 'GITHUB_WEBHOOK_SECRET', secret: true }],
+  jira: [
+    { name: 'JIRA_BASE_URL', secret: false }, { name: 'JIRA_EMAIL', secret: false },
+    { name: 'JIRA_API_TOKEN', secret: true }, { name: 'JIRA_WEBHOOK_SECRET', secret: true },
+  ],
+  figma: [{ name: 'FIGMA_API_TOKEN', secret: true }, { name: 'FIGMA_WEBHOOK_PASSCODE', secret: true }],
+  slack: [{ name: 'SLACK_BOT_TOKEN', secret: true }],
+}
+
+const IG_NOTE: Record<string, string> = {
+  github: 'A personal access token, or Connect with GitHub CLI when gh is signed in on this computer. Webhook secret is optional.',
+  jira: 'Site URL, account email, and an API token from https://id.atlassian.com/manage-profile/security/api-tokens. Webhook secret is optional.',
+  figma: 'A personal access token. Webhook passcode is optional.',
+  slack: 'A bot token (xoxb-).',
+}
 
 export class SettingsTab {
   private s: Settings | null = null
@@ -11,30 +29,43 @@ export class SettingsTab {
   private remote = new RemotePanel(Object.assign(this.remoteBox, { id: 'st-remote' }))
   private isRemote = false
   private msg = ''
+  private igMsg = ''
+  private integrations: IntegrationStatus[] = []
 
   constructor(private el: HTMLElement, private onChanged: (s: Settings) => void) {
     el.addEventListener('click', (e) => void this.click(e.target as HTMLElement))
     el.addEventListener('change', (e) => void this.change(e.target as HTMLElement))
     el.addEventListener('keydown', (e) => {
       const t = e.target as HTMLElement
-      if (!t.classList.contains('pv-key') || e.key !== 'Enter') return
-      e.preventDefault()
-      const id = (t as HTMLInputElement).dataset.secret
-      this.el.querySelector<HTMLElement>(`[data-save-key="${id}"]`)?.click()
+      if (e.key !== 'Enter') return
+      if (t.classList.contains('pv-key')) {
+        e.preventDefault()
+        const id = (t as HTMLInputElement).dataset.secret
+        this.el.querySelector<HTMLElement>(`[data-save-key="${id}"]`)?.click()
+        return
+      }
+      if (t.classList.contains('ig-field')) {
+        e.preventDefault()
+        const id = (t as HTMLInputElement).dataset.ig
+        this.el.querySelector<HTMLElement>(`[data-ig-save="${id}"]`)?.click()
+      }
     })
+    window.addEventListener('aiw-open-integrations', () => this.scrollIntegrations())
   }
 
   async load(): Promise<void> {
     try {
       let me: { remote: boolean }
-      ;[this.s, this.auto, this.log, me] = await Promise.all([
+      ;[this.s, this.auto, this.log, me, this.integrations] = await Promise.all([
         api<Settings>('/api/settings'),
         api<Autostart>('/api/settings/autostart').catch(() => null),
         this.fetchLog(),
         api<{ remote: boolean }>('/api/whoami').catch(() => ({ remote: false })),
+        api<IntegrationStatus[]>('/api/integrations').catch(() => []),
       ])
       this.isRemote = me.remote
       this.render()
+      this.scrollIntegrations()
       void this.remote.load()
     } catch (e) { this.el.innerHTML = `<div class="wb-empty">${esc((e as Error).message)}</div>` }
   }
@@ -70,6 +101,13 @@ export class SettingsTab {
         <div class="pv-list">${s.providers.map((p) => this.providerRow(p)).join('')}</div>
         <div class="wb-note" id="st-check">${esc(this.msg)}</div>
       </section>
+      <section class="pj-card" id="integrations">
+        <h3>Integrations</h3>
+        <p class="wb-note">GitHub, Jira, Figma and Slack. A saved key stays in <code>.env</code> and is not shown again. Leave a field blank to keep the saved value. Webhook secrets are optional.</p>
+        ${this.isRemote ? '<p class="wb-note">Keys are only entered on the computer that runs AI-Worker.</p>' : ''}
+        <div class="pv-list">${this.integrations.map((i) => this.integrationRow(i)).join('')}</div>
+        <div class="wb-note" id="ig-msg">${esc(this.igMsg)}</div>
+      </section>
       <section class="pj-card">
         <div class="au-head"><h3>Audit log</h3>
           <select id="st-logp"><option value="">All projects</option>${[...new Set(this.log.map((e) => e.project).filter(Boolean))].map((p) => `<option ${p === this.logProject ? 'selected' : ''}>${esc(p!)}</option>`).join('')}</select></div>
@@ -85,9 +123,38 @@ export class SettingsTab {
     this.el.querySelector('#st-remote')?.replaceWith(this.remoteBox)
   }
 
+  private integrationRow(i: IntegrationStatus): string {
+    const fields = IG_FIELDS[i.id] ?? []
+    const badge = i.connected
+      ? '<span class="wb-badge ok">Connected</span>'
+      : '<span class="wb-badge warn">Not connected</span>'
+    const inputs = this.isRemote ? '' : fields.map((f) =>
+      `<input class="ig-field" type="${f.secret ? 'password' : 'text'}" data-ig="${esc(i.id)}" data-ig-name="${esc(f.name)}" placeholder="${esc(f.name)}" autocomplete="off" spellcheck="false">`,
+    ).join('')
+    const save = this.isRemote ? '' : `<button class="wb-btn sm primary" data-ig-save="${esc(i.id)}">Save</button>`
+    const cli = !this.isRemote && i.id === 'github' && i.cli
+      ? `<button class="wb-btn sm primary" data-ig-cli="github">Connect with GitHub CLI</button>`
+      : ''
+    const extra = i.webhookSecured ? ' Webhook secret is set.' : ''
+    const missing = !i.connected && i.missing.length ? ` Missing ${i.missing.join(', ')}.` : ''
+    return `<div class="pv-row pv-ai">
+      ${badge}
+      <div class="q-main"><b>${esc(i.name)}</b><div class="wb-note">${esc((IG_NOTE[i.id] ?? '') + extra + missing)}</div></div>
+      <div class="pv-act">${inputs}${save}${cli}</div>
+    </div>`
+  }
+
+  private scrollIntegrations(): void {
+    if (sessionStorage.getItem('aiw.scroll') !== 'integrations') return
+    const box = this.el.querySelector('#integrations')
+    if (!box) return
+    sessionStorage.removeItem('aiw.scroll')
+    box.scrollIntoView({ block: 'start' })
+  }
+
   private providerRow(p: Settings['providers'][number]): string {
     const ready = p.available
-    const badge = ready ? '✓ Ready' : p.connect === 'cli' ? 'Sign in' : p.connect === 'key' ? 'Needs a key' : 'Check'
+    const badge = ready ? '✓ Ready' : p.connect === 'cli' ? 'Sign in' : p.connect === 'key' ? 'Needs a key' : 'Not running'
     const keyBox = !this.isRemote && p.connect === 'key' && p.secret
       ? `<input class="pv-key" type="${p.secret === 'AI_PROXY_BASE_URL' ? 'text' : 'password'}" data-secret="${esc(p.id)}" placeholder="${esc(p.secret)}" autocomplete="off" spellcheck="false">
          <button class="wb-btn sm primary" data-save-key="${esc(p.id)}">Save key</button>`
@@ -104,6 +171,11 @@ export class SettingsTab {
 
   private showMsg(html: string): void {
     const box = this.el.querySelector('#st-check')
+    if (box) box.innerHTML = html
+  }
+
+  private showIg(html: string): void {
+    const box = this.el.querySelector('#ig-msg')
     if (box) box.innerHTML = html
   }
 
@@ -133,6 +205,10 @@ export class SettingsTab {
       } catch (e) { this.msg = (e as Error).message; this.showMsg(`<span class="wb-badge bad">${esc(this.msg)}</span>`) }
       return
     }
+    const igCli = t.closest<HTMLElement>('[data-ig-cli]')?.dataset.igCli
+    if (igCli) { await this.saveIntegration(igCli, true); return }
+    const igSave = t.closest<HTMLElement>('[data-ig-save]')?.dataset.igSave
+    if (igSave) { await this.saveIntegration(igSave, false); return }
     const m = t.closest<HTMLElement>('[data-check]')?.dataset.check
     if (m) {
       this.showMsg(`Asking ${esc(m)}…`)
@@ -143,13 +219,33 @@ export class SettingsTab {
     }
   }
 
+  private async saveIntegration(id: string, useCli: boolean): Promise<void> {
+    const values: Record<string, string> = {}
+    this.el.querySelectorAll<HTMLInputElement>(`input[data-ig="${CSS.escape(id)}"]`).forEach((input) => {
+      const name = input.dataset.igName
+      const v = input.value.trim()
+      if (name && v) values[name] = v
+    })
+    this.igMsg = useCli ? 'Checking GitHub CLI…' : 'Checking…'
+    this.showIg(esc(this.igMsg))
+    try {
+      const r = await api<{ message: string }>('/api/integrations/connect', { id, useCli, values })
+      this.igMsg = r.message
+      window.dispatchEvent(new CustomEvent('aiw-integrations'))
+      await this.load()
+    } catch (e) {
+      this.igMsg = (e as Error).message
+      this.showIg(`<span class="wb-badge bad">${esc(this.igMsg)}</span>`)
+    }
+  }
+
   private fetchLog(): Promise<AuditEntry[]> {
     return api<AuditEntry[]>(`/api/audit?limit=200${this.logProject ? `&project=${encodeURIComponent(this.logProject)}` : ''}`).catch(() => [])
   }
 
   private async change(t: HTMLElement): Promise<void> {
     try {
-      if (t.classList.contains('pv-key')) return
+      if (t.classList.contains('pv-key') || t.classList.contains('ig-field')) return
       if (t.id === 'st-logp') { this.logProject = (t as HTMLSelectElement).value; this.log = await this.fetchLog(); this.render(); return }
       if (t.id === 'st-boot') {
         const on = (t as HTMLInputElement).checked

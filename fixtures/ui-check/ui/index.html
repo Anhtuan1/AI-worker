@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Notes</title></head>
+<body>
+  <h1>Notes</h1>
+  <label>Note <input id="note" /></label>
+  <button type="button">Save</button>
+  <p id="out"></p>
+  <script>
+    document.querySelector('button').onclick = () => {
+      document.querySelector('#out').textContent = 'Saved'
+    }
+  </script>
+</body>
+</html>

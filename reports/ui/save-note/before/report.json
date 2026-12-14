@@ -1,0 +1,40 @@
+{
+  "name": "save-note",
+  "ok": false,
+  "reproduced": true,
+  "base": "http://127.0.0.1:56340",
+  "featureId": "save-note",
+  "steps": [
+    {
+      "n": 1,
+      "ok": true,
+      "label": "goto /",
+      "shot": "/Users/josh/AI-worker/reports/.work/01-goto.png"
+    },
+    {
+      "n": 2,
+      "ok": true,
+      "label": "screenshot open",
+      "shot": "/Users/josh/AI-worker/reports/.work/02-open.png"
+    },
+    {
+      "n": 3,
+      "ok": false,
+      "label": "bug visible \"Could not save\"",
+      "shot": "/Users/josh/AI-worker/reports/.work/03-before.png",
+      "error": "reproduced, not fixed"
+    }
+  ],
+  "shots": [
+    "/Users/josh/AI-worker/reports/.work/01-goto.png",
+    "/Users/josh/AI-worker/reports/.work/02-open.png",
+    "/Users/josh/AI-worker/reports/.work/03-before.png"
+  ],
+  "consoleErrors": [],
+  "driver": "patchright (/Users/josh/.vscode/extensions/danielsanmedium.dscodegpt-3.24.87/standalone/)",
+  "launched": "node fixtures/ui-check/server.mjs",
+  "acceptance": "fixtures/ui-check/acceptance.json",
+  "authoredBy": "planner",
+  "selfGraded": false,
+  "reportDir": "reports/ui/save-note/latest"
+}

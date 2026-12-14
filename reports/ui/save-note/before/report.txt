@@ -1,0 +1,17 @@
+scenario: save-note
+feature: save-note
+acceptance: fixtures/ui-check/acceptance.json
+authoredBy: planner
+selfGraded: no
+launched: node fixtures/ui-check/server.mjs
+base: http://127.0.0.1:56340
+driver: patchright (/Users/josh/.vscode/extensions/danielsanmedium.dscodegpt-3.24.87/standalone/)
+report: reports/ui/save-note/latest
+reproduced: yes
+1 PASS goto /
+   shot: /Users/josh/AI-worker/reports/.work/01-goto.png
+2 PASS screenshot open
+   shot: /Users/josh/AI-worker/reports/.work/02-open.png
+3 FAIL bug visible "Could not save" — reproduced, not fixed
+   shot: /Users/josh/AI-worker/reports/.work/03-before.png
+RESULT: FAIL

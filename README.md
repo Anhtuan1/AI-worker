@@ -6,7 +6,7 @@
 
 ## What is AI-Worker?
 
-AI-Worker is a CLI-first TypeScript platform where specialized AI agents (PM, PO, Planner, Coder, Reviewer, Reporter) collaborate autonomously in a closed pipeline. Each agent uses the best AI model for its role (Claude, GPT-4o, Gemini, Ollama), communicates via the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), and can ask you questions without blocking the pipeline.
+AI-Worker runs a company of AI agents from a browser workbench (and from the CLI). You add a project, the AI reads it, and a team of agents does the work: plan, build, review, and report. Each agent can use a different model — Claude CLI, Grok CLI, Grok (xAI), DeepSeek, Anthropic, OpenAI, Gemini, an AI proxy, or Ollama. Agents talk to GitHub, Jira, Figma and Slack through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), and they can ask you a question without stopping the rest of the run.
 
 ## Architecture
 
@@ -17,16 +17,14 @@ Built as a TypeScript pnpm monorepo:
 | Package | Role |
 |---------|------|
 | `@ai-worker/shared` | Shared TypeScript types and constants |
-| `@ai-worker/mcp-server` | MCP tool registry (filesystem, GitHub, Jira, Figma, question queue) |
-| `@ai-worker/agent-runtime` | 6 agent implementations + 4 AI provider adapters |
-| `@ai-worker/pipeline-engine` | Orchestrator, rules engine, pipeline state |
-| `@ai-worker/cli` | Commander.js CLI — 8 commands |
+| `@ai-worker/mcp-server` | MCP tools (files, GitHub, Jira, Figma, Slack, questions, approvals) |
+| `@ai-worker/agent-runtime` | Agents, trade packs, and the AI providers |
+| `@ai-worker/pipeline-engine` | Orchestrator, rules, shell hand, pipeline state |
+| `@ai-worker/dashboard-server` | HTTP API, work queue, webhooks, audit log, remote access |
+| `@ai-worker/cli` | Commander.js CLI (`init`, `start`, `ui`, and the rest) |
+| `dashboard/` | The browser workbench (Vite) |
 
-## Dashboard Preview
-
-![Dashboard](docs/images/dashboard-preview.svg)
-
-> Web dashboard (Plan 2) — real-time agent monitoring, circuit-board dark aesthetic, animated connections.
+The workbench is the UI you use day to day. Open it with `ai-worker ui` at http://localhost:4000. The layout is described under [Dashboard](#dashboard).
 
 ## Quick Start
 
@@ -43,12 +41,14 @@ pnpm build
 
 ```bash
 cp .env.example .env
-# Edit .env with your API keys — or point Claude at your AI proxy:
+# Edit .env — or sign in from the dashboard: Settings → AI providers
 #   AI_PROXY_BASE_URL=http://localhost:8317
 #   AI_PROXY_API_KEY=...
 #   AI_PROXY_FORMAT=anthropic   # or openai
 node packages/cli/dist/index.js check-ai   # one test prompt
 ```
+
+Claude CLI and Grok CLI use the login on this computer: **Settings → AI providers → Sign in**. GitHub, Jira, Figma and Slack are connected under **Settings → Integrations**. A key you type into `.env` yourself is picked up the next time the dashboard starts.
 
 ### Choose your trade
 
@@ -95,6 +95,29 @@ Run your projects from the browser: add them, give work, let agents work in para
 node packages/cli/dist/index.js ui --open                 # http://localhost:4000
 ```
 
+The window is a workbench: a title bar, an activity bar, a side bar, editor tabs, a bottom panel, and an agent panel on the right. Project views open as tabs. The URL keeps your place: `#/p/<project>/<tab>`.
+
+### Where to sign in and connect
+
+**Settings** (`Ctrl+,`, or the gear at the bottom of the activity bar) is one page, top to bottom:
+
+| Section | What you do there |
+|---|---|
+| Remote access | Turn on Tailscale access and issue a phone login code |
+| Parallel work | How many projects may run at once |
+| Always-on | Master switch for the improvement loop |
+| Start with Windows | Start the dashboard at login, when the OS supports it |
+| Notifications | Browser alerts when a task finishes, fails, or waits |
+| AI providers | **Sign in** for Claude CLI and Grok CLI. **Save key** for DeepSeek, Grok (xAI), Anthropic, OpenAI, Gemini, and the AI proxy. **Test** sends one prompt. A saved key goes to `.env` and is not shown again. |
+| Integrations | Connect **GitHub** (token, or **Connect with GitHub CLI** when `gh` is signed in), **Jira** (site, email, API token), **Figma** (personal access token), **Slack** (bot token `xoxb-`). The dashboard checks the service, then writes `.env`. Webhook secrets are optional. |
+| Audit log | Every dashboard change, always-on run, and deploy |
+
+On a project's **Team** tab, each agent's **AI** menu lists every provider, including ones that are not signed in yet. **Sign in to an AI** on that tab opens Settings. The new-project wizard uses the same list.
+
+The right-hand **agent panel** has the composer (pick a project and a team, type the work, Enter sends it), then approvals, an **Integrations** grid, group notifications, and run history. A name in that grid is green when the API credentials are saved. Click a name to open **Settings → Integrations**.
+
+Keys and sign-in run only on the computer that runs AI-Worker. A signed-in phone can use the dashboard, but it cannot paste keys or start a CLI login.
+
 The dashboard is organised **per project**.
 
 - **🏠 Projects** (home): one card per project, showing:
@@ -137,9 +160,7 @@ The dashboard is organised **per project**.
 - **Global pages**, reachable from anywhere (with **← project** to go back):
   - 📚 Agent library: the templates.
   - 🧩 Skill: the skill library.
-  - ⚙ Settings: runs at once, the always-on master switch, autostart, notifications, AI providers, audit log.
-
-The URL keeps your place: `#/p/<project>/<tab>`.
+  - ⚙ Settings: the page in [Where to sign in and connect](#where-to-sign-in-and-connect).
 
 ### Workbench layout (VS Code / Antigravity style)
 
@@ -150,7 +171,7 @@ The URL keeps your place: `#/p/<project>/<tab>`.
 | Side bar | Explorer: project tree (views, team agents) and open editors. Runs: running / waiting / queued / recent. Loop: per-project always-on switches and "Run one cycle". Library: agents, skills |
 | Editor | Every view opens as a closable tab, with breadcrumbs and quick buttons for the project's views |
 | Panel (bottom) | Terminal (each agent's output), Output (detailed log), Problems (failed or rejected runs), Queue |
-| Agent panel (right) | Composer: pick project and team, type the work, Enter sends it. Then questions, approvals, notifications, run history |
+| Agent panel (right) | Composer: pick project and team, type the work, Enter sends it. Then approvals, the Integrations grid (click a name to connect it), group notifications, run history |
 | Status bar | Connection, current project, running / max, waiting approvals, problems, always-on |
 
 Shortcuts:
@@ -365,22 +386,21 @@ Without a built dashboard, the CLI still runs the pipeline and serves a placehol
 
 ## Multi-AI Support
 
-Each agent can use a different AI model:
+Sign in and save keys in the dashboard: **Settings → AI providers**. On **Team**, pick a model per agent. The menu lists every provider. A provider that still needs a login shows as not ready until you sign in or save its key.
 
-| Agent | Default Model | Provider |
-|-------|--------------|----------|
-| PM | claude-sonnet-4-6 | Anthropic |
-| PO | claude-sonnet-4-6 | Anthropic |
-| Planner | claude-sonnet-4-6 | Anthropic |
-| Coder | gpt-4o | OpenAI |
-| Reviewer | gemini-2.0-flash | Google |
-| Reporter | claude-sonnet-4-6 | Anthropic |
+| Provider | How you connect | Images |
+|---|---|---|
+| Claude CLI | **Sign in** (`claude auth login`). Models `claude-cli/sonnet`, `claude-cli/haiku`, `claude-cli/opus` | yes |
+| Grok CLI | **Sign in** (`grok login`). Models `grok-cli/grok-4.7`, `grok-cli/grok-4.7-build-fast`, `grok-cli/grok-4.6` | yes |
+| Grok (xAI API) | `XAI_API_KEY`. Models `grok-4.7`, `grok-4.3`, `grok-4.20` | yes |
+| DeepSeek | `DEEPSEEK_API_KEY`. Text only | no |
+| AI proxy | `AI_PROXY_BASE_URL` (and key, format) | yes |
+| Anthropic, OpenAI, Gemini | The matching API key | yes |
+| Ollama | A local Ollama server | depends on the model |
 
-Override per-agent in `.ai-worker/agents/<name>.json` or by editing `packages/agent-runtime/src/presets.ts`.
+`ai-worker init` asks for the same choice on the command line, per tier or per agent. The choice is stored in `.ai-worker/company.json` and `.ai-worker/agents/<id>.json`. Details, including what each CLI call does: [docs/ai-providers.md](docs/ai-providers.md).
 
-Supported providers: **Claude CLI** (your Claude Code login, no key) · **DeepSeek** (cheap, text only) · **Anthropic** · **OpenAI** · **Google Gemini** · **Ollama** (local)
-
-`ai-worker init` lets you pick the provider and model by hand, per tier or per agent. See [docs/ai-providers.md](docs/ai-providers.md).
+The old `--preset` pipelines still ship with fixed models (PM, PO, Planner and Reporter on Claude, Coder on GPT-4o, Reviewer on Gemini). A project created with `init` or the new-project wizard uses the models you picked there.
 
 Claude models can go through an AI proxy (Anthropic-format or OpenAI-compatible). See [docs/integrations.md](docs/integrations.md#ai-proxy-for-claude).
 
@@ -477,19 +497,21 @@ ai-worker approvals    Approve or reject held pushes, PRs, tickets, messages
 
 ## Integrations
 
-| Integration | MCP tools | Webhook | Setup |
-|-------------|-----------|---------|-------|
-| GitHub | `github_push`, `github_pr`, `github_read_file` | push, PR, review, issues, failed CI | `GITHUB_TOKEN`, `GITHUB_WEBHOOK_SECRET` |
-| Jira Cloud | `jira_read`, `jira_create` | issue created/updated, comment | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_WEBHOOK_SECRET` |
-| Figma | `figma_read` | file update/version/comment, library publish | `FIGMA_API_TOKEN`, `FIGMA_WEBHOOK_PASSCODE` |
-| Slack | `slack_send` | — | `SLACK_BOT_TOKEN` |
+Connect them in **Settings → Integrations**, or click the name in the agent panel. GitHub can use the GitHub CLI login already on this computer. The other three need a token (Jira also needs the site URL and the account email). The dashboard calls the service first, then saves the value in `.env`. It is not shown again. A sample value copied from `.env.example` is rejected. Webhook secrets are optional; until one is set, that webhook answers `503`.
 
-Setup: [docs/integrations.md](docs/integrations.md) · Webhooks and team notifications: [docs/collaboration.md](docs/collaboration.md)
+| Integration | MCP tools | Webhook | What you enter |
+|-------------|-----------|---------|-------|
+| GitHub | `github_push`, `github_pr`, `github_read_file` | push, PR, review, issues, failed CI | `GITHUB_TOKEN`, or **Connect with GitHub CLI**. Optional `GITHUB_WEBHOOK_SECRET` |
+| Jira Cloud | `jira_read`, `jira_create` | issue created/updated, comment | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`. Optional `JIRA_WEBHOOK_SECRET` |
+| Figma | `figma_read` | file update/version/comment, library publish | `FIGMA_API_TOKEN`. Optional `FIGMA_WEBHOOK_PASSCODE` |
+| Slack | `slack_send` | — | `SLACK_BOT_TOKEN` (`xoxb-`) |
+
+Env names and webhook URLs: [docs/integrations.md](docs/integrations.md) · [docs/collaboration.md](docs/collaboration.md)
 
 ## Roadmap
 
 - **Plan 1 (current):** Core backend — MCP server, 6 agents, pipeline engine, CLI ✅
-- **Plan 2:** Web dashboard — circuit-board canvas, real-time terminal panels, drag-and-drop ✅
+- **Plan 2:** Web dashboard — workbench (editor, terminal, search), live run view, queue ✅
 - **Plan 3:** Integrations — real GitHub/Jira/Figma/Slack API, collaboration webhooks, team notifications, AI proxy ✅
 - **Approval gate** for external writes ✅
 - **Trade packs** — choose software, design, video, content, accounting, finance or consulting at `init` ✅
@@ -499,18 +521,16 @@ Setup: [docs/integrations.md](docs/integrations.md) · Webhooks and team notific
 ## Project Structure
 
 ```
+dashboard/          — Browser workbench (Vite)
 packages/
   shared/           — Shared TypeScript types and constants
-  mcp-server/       — MCP Server (tool registry)
-  agent-runtime/    — Agent base class + 6 implementations
-  pipeline-engine/  — Orchestrator, rules engine, pipeline state
+  mcp-server/       — MCP server and integration clients
+  agent-runtime/    — Agents, trade packs, AI providers
+  pipeline-engine/  — Orchestrator, rules, shell hand
+  dashboard-server/ — HTTP API, queue, webhooks, audit
   cli/              — CLI entry point (Commander.js)
-docs/
-  images/           — Architecture and design diagrams
-  superpowers/      — Implementation plans and design specs
-.ai-worker/         — Project-local agent and rule configs
-  rules/            — pipeline.json + business.json
-  pipelines/        — Pipeline definitions
+docs/               — Guides (providers, trades, integrations, research)
+.ai-worker/         — This repo's own company config (agents, rules)
 ```
 
 ## Contributing

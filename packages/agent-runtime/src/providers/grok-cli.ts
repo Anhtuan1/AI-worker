@@ -9,7 +9,10 @@ import type { LLMMessage, LLMResponse } from '@ai-worker/shared'
  * instead of an API key. Model ids: grok-cli/grok-4.7, grok-cli/grok-4.7-build-fast,
  * or grok-cli/<model id from `grok models`>.
  *
- * One headless turn, no tools, no memory, plan permission so the CLI cannot edit the repo.
+ * A plain completion: plan mode is off (it starts the Grok Build agent and its tools)
+ * and every built-in tool is disallowed. A max of one turn stops the run at
+ * "max turns reached" as soon as the model tries a tool, before it can write the
+ * answer, so a few turns are allowed for that recovery.
  * Screenshots are written to temp files and passed with --image.
  */
 export const grokCliProvider = {
@@ -36,6 +39,15 @@ export const grokCliProvider = {
 
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
 
+/** Built-in Grok tools. An empty `--tools` does not remove these; plan mode turns them on. */
+const BUILTIN_TOOLS = [
+  'run_terminal_command', 'read_file', 'search_replace', 'list_dir', 'grep', 'write',
+  'kill_command_or_subagent', 'todo_write', 'get_command_or_subagent_output',
+  'scheduler_create', 'scheduler_delete', 'scheduler_list', 'monitor',
+  'search_tool', 'use_tool', 'workflow', 'enter_plan_mode', 'exit_plan_mode',
+  'ask_user_question', 'send_feedback', 'image_gen', 'image_edit', 'image_to_video', 'reference_to_video',
+].join(',')
+
 export function buildGrokCliCall(model: string, messages: LLMMessage[]): { args: string[]; stdin: string; images: NonNullable<LLMMessage['images']> } {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
   const chat = messages.filter((m) => m.role !== 'system')
@@ -46,12 +58,13 @@ export function buildGrokCliCall(model: string, messages: LLMMessage[]): { args:
   const args = [
     '--output-format', 'stream-json',
     '--model', !id || id === 'default' ? 'grok-4.7' : id,
-    '--max-turns', '1',
+    '--max-turns', '4',
     '--no-subagents',
+    '--no-plan',
     '--disable-web-search',
     '--no-memory',
-    '--tools', '',
-    '--permission-mode', 'plan',
+    '--verbatim',
+    '--disallowed-tools', BUILTIN_TOOLS,
     '--cwd', tmpdir(),
     ...(system ? ['--system-prompt-override', system] : []),
     '-p',

@@ -16,7 +16,7 @@ describe('writeCompany', () => {
     const first = writeCompany(dir, packs, 'finance', models)
 
     expect(readCompany(dir)).toMatchObject({ trades: ['software', 'finance'], defaultTrade: 'finance', models })
-    expect(first.created).toHaveLength(8)
+    expect(first.created).toHaveLength(9)
     expect(readdirSync(join(dir, 'agents'))).toContain('cfo-memo.json')
     const cfo = JSON.parse(readFileSync(join(dir, 'agents', 'cfo-memo.json'), 'utf8'))
     expect(cfo).toMatchObject({ id: 'cfo-memo', model: 'claude-sonnet-4-6', trade: 'finance' })
@@ -29,6 +29,6 @@ describe('writeCompany', () => {
     expect(readAgentOverrides(dir).coder).toEqual({ id: 'coder', model: 'gpt-4o' })
 
     const rules = JSON.parse(readFileSync(join(dir, 'rules', 'business.json'), 'utf8')).rules
-    expect(rules.map((r: any) => r.id)).toEqual(['software.require-tests', 'software.no-secrets', 'finance.inputs-only', 'finance.not-advice'])
+    expect(rules.map((r: any) => r.id)).toEqual(['software.require-tests', 'software.no-secrets', 'software.ui-checked', 'finance.inputs-only', 'finance.not-advice'])
   })
 })

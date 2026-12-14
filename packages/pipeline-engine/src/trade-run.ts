@@ -1,8 +1,9 @@
-import { mkdirSync, writeFileSync } from 'fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { CheckResult, TradePack } from '@ai-worker/shared'
 import { extractFiles, writeArtifacts, runChecks, formatChecks } from '@ai-worker/agent-runtime'
 import type { Artifact, BaseAgent } from '@ai-worker/agent-runtime'
+import { agentWroteRuler, priorRulerHashes, transcriptGrade, type RulerContext } from './ui-check.js'
 
 const MAX_PRIOR_CHARS = 15000
 
@@ -50,6 +51,23 @@ export const rejected = (reviewOutput: string) => {
   return all.length > 0 && all[all.length - 1][1].toUpperCase() === 'REJECT'
 }
 
+function rulerContext(output: string, earlier: { output: string }[]): RulerContext {
+  return { priorHashes: priorRulerHashes(earlier), checkerWroteRuler: agentWroteRuler(output) }
+}
+
+/** Last scenario result printed by browser-run.mjs inside a shell transcript. A skipped run does not count when HTML or a ruler was delivered. A pass the tester graded itself does not count. */
+export function browserPassed(output: string, files: string[] = [], earlier: { output: string }[] = []): boolean {
+  return transcriptGrade(output, files, rulerContext(output, earlier)).ok
+}
+
+/** An agent with the browser hand must finish on a planner-graded RESULT: PASS. Anything else is a REJECT, even if the model approved. */
+export function ensureBrowserVerdict(output: string, hands: string[] | undefined, files: string[] = [], earlier: { output: string }[] = []): string {
+  if (!hands?.includes('browser')) return output
+  const grade = transcriptGrade(output, files, rulerContext(output, earlier))
+  if (grade.ok) return output
+  return `${output}\n\n# Browser check\n${grade.reason}\nVERDICT: REJECT\n`
+}
+
 /** Accumulates delivered files across steps and writes them under <outputDir>/deliverables. */
 export class ArtifactSet {
   private files = new Map<string, Artifact>()
@@ -68,6 +86,19 @@ export class ArtifactSet {
   check(pack: TradePack): CheckResult[] {
     return runChecks(pack.checks, this.all())
   }
+}
+
+function browserShotLines(outputDir: string): string[] {
+  const lines: string[] = []
+  let names: string[] = []
+  try { names = readdirSync(join(outputDir, 'browser')).filter((n) => n.endsWith('.png')).sort() } catch { names = [] }
+  if (names.length) lines.push('## Browser screenshots', ...names.map((n) => `- browser/${n}`), '')
+  try {
+    const report = readFileSync(join(outputDir, 'browser', 'report.txt'), 'utf8')
+    const folder = report.split('\n').find((line) => line.startsWith('report: '))?.slice('report: '.length).trim()
+    if (folder) lines.push('## UI report', '', `- ${folder}`, '')
+  } catch { /* no browser report in this run */ }
+  return lines
 }
 
 export function saveStep(outputDir: string, index: number, s: StepRecord): void {
@@ -90,6 +121,7 @@ export function writeSummary(outputDir: string, pack: TradePack, task: string, s
     '## Deliverables',
     ...(files.length ? files.map((f) => `- deliverables/${f}`) : ['- (none)']),
     '',
+    ...browserShotLines(outputDir),
     '## Steps',
     ...steps.map((s) => `- ${s.name}${s.revision ? ` (revision ${s.revision})` : ''}: ${s.files.length} file(s)`),
     '',

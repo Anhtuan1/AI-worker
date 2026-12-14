@@ -1,0 +1,11 @@
+{
+  "name": "save-note",
+  "feature": "save-note",
+  "acceptance": "acceptance.json",
+  "featureMap": "features.map.json",
+  "launch": { "cmd": "node", "args": ["fixtures/ui-check/server.mjs"] },
+  "steps": [
+    { "do": "goto", "path": "/" },
+    { "do": "screenshot", "name": "open" }
+  ]
+}

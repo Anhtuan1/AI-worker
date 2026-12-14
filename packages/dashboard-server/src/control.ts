@@ -60,7 +60,7 @@ export interface RunControl {
   saveProfile?(project: string, patch: Record<string, unknown>): unknown
   removeProject?(name: string): void
   updateProject?(name: string, patch: { defaultTrade?: string; models?: Record<string, string> }): void
-  providers?(): ProviderInfo[]
+  providers?(): ProviderInfo[] | Promise<ProviderInfo[]>
   /** Built-in teams, for a new project */
   packs?(): Array<{ id: string; name: string; description: string; status: string; agents: string[] }>
   checkAi?(model: string): Promise<{ ok: boolean; ms: number; message: string }>
@@ -68,6 +68,8 @@ export interface RunControl {
   saveProviderSecret?(provider: string, value: string): { message: string }
   /** Open Claude or Grok sign-in on this computer. Local machine only. */
   startProviderLogin?(provider: string): Promise<{ message: string }>
+  /** Check GitHub, Jira, Figma or Slack, then save the credentials. Local machine only. */
+  connectIntegration?(input: { id: string; useCli?: boolean; values?: Record<string, string> }): Promise<{ message: string }>
   team?(project: string, trade: string): TeamAgent[]
   saveAgent?(project: string, trade: string, agentId: string, patch: { model?: string | null; instructions?: string; skills?: string[] }): void
   workflows?(project: string): unknown[]
@@ -139,7 +141,7 @@ export function mountControl(
   })
   autopilot = new Autopilot(control, queue, settings, (project) => io.broadcast({ type: 'project', project }))
 
-  app.use(['/api/control', '/api/runs', '/api/queue', '/api/projects', '/api/settings', '/api/fs', '/api/skills', '/api/audit', '/api/agent-templates', '/api/scan', '/api/team'], (req, res, next) => {
+  app.use(['/api/control', '/api/runs', '/api/queue', '/api/projects', '/api/settings', '/api/integrations', '/api/fs', '/api/skills', '/api/audit', '/api/agent-templates', '/api/scan', '/api/team'], (req, res, next) => {
     if (!isSafeRequest(req)) { res.status(403).json({ error: 'only from this machine' }); return }
     // Every change goes to the audit log, with whether it worked
     if (req.method === 'POST') {
@@ -183,7 +185,11 @@ export function mountControl(
     busy: queue.items.some((x) => x.status === 'running'),
     settings: settings.get(),
   })))
-  app.get('/api/settings', (_, res) => guard(res, () => ({ ...settings.get(), providers: control.providers?.() ?? [], packs: control.packs?.() ?? [] })))
+  app.get('/api/settings', (_, res) => guardAsync(res, async () => ({
+    ...settings.get(),
+    providers: (await control.providers?.()) ?? [],
+    packs: control.packs?.() ?? [],
+  })))
   app.post('/api/settings', (req, res) => guard(res, () => {
     const s = settings.set(body(req))
     io.broadcast({ type: 'settings', settings: s })
@@ -206,6 +212,15 @@ export function mountControl(
   app.post('/api/settings/login', (req, res) => {
     if (!isLocalRequest(req)) { res.status(403).json({ error: 'Only from the computer itself' }); return }
     guardAsync(res, async () => need('startProviderLogin')(String(body(req).provider ?? '')))
+  })
+  app.post('/api/integrations/connect', (req, res) => {
+    if (!isLocalRequest(req)) { res.status(403).json({ error: 'Only from the computer itself' }); return }
+    const b = body(req)
+    const raw = b.values
+    const values = raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, typeof v === 'string' ? v : '']))
+      : undefined
+    guardAsync(res, () => need('connectIntegration')({ id: String(b.id ?? ''), useCli: b.useCli === true, values }))
   })
 
   // New-project wizard

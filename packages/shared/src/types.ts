@@ -140,6 +140,8 @@ export interface IntegrationStatus {
   webhookSecured: boolean
   /** Env vars still missing for the API side */
   missing: string[]
+  /** GitHub only: `gh` is on PATH, so the dashboard can connect with the CLI login. */
+  cli?: boolean
 }
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'executed' | 'failed'

@@ -1,0 +1,10 @@
+{
+  "features": [
+    {
+      "id": "save-note",
+      "title": "Save a note",
+      "entry": "/",
+      "open": []
+    }
+  ]
+}

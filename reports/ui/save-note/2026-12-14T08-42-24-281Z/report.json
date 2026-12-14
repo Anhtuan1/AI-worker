@@ -1,0 +1,68 @@
+{
+  "name": "save-note",
+  "ok": true,
+  "reproduced": false,
+  "base": "http://127.0.0.1:56399",
+  "featureId": "save-note",
+  "properties": "3/3",
+  "steps": [
+    {
+      "n": 1,
+      "ok": true,
+      "label": "goto /",
+      "shot": "/Users/josh/AI-worker/reports/.work/01-goto.png"
+    },
+    {
+      "n": 2,
+      "ok": true,
+      "label": "screenshot open",
+      "shot": "/Users/josh/AI-worker/reports/.work/02-open.png"
+    },
+    {
+      "n": 3,
+      "ok": true,
+      "label": "property 1 sample \"\"",
+      "shot": "/Users/josh/AI-worker/reports/.work/03-property-1.png"
+    },
+    {
+      "n": 4,
+      "ok": true,
+      "label": "property 1 sample \"a\"",
+      "shot": "/Users/josh/AI-worker/reports/.work/04-property-1.png"
+    },
+    {
+      "n": 5,
+      "ok": true,
+      "label": "property 1 sample \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "shot": "/Users/josh/AI-worker/reports/.work/05-property-1.png"
+    },
+    {
+      "n": 6,
+      "ok": true,
+      "label": "expect \"Saved\"",
+      "shot": "/Users/josh/AI-worker/reports/.work/06-check-expect.png"
+    },
+    {
+      "n": 7,
+      "ok": true,
+      "label": "absent \"Could not save\"",
+      "shot": "/Users/josh/AI-worker/reports/.work/07-check-absent.png"
+    }
+  ],
+  "shots": [
+    "/Users/josh/AI-worker/reports/.work/01-goto.png",
+    "/Users/josh/AI-worker/reports/.work/02-open.png",
+    "/Users/josh/AI-worker/reports/.work/03-property-1.png",
+    "/Users/josh/AI-worker/reports/.work/04-property-1.png",
+    "/Users/josh/AI-worker/reports/.work/05-property-1.png",
+    "/Users/josh/AI-worker/reports/.work/06-check-expect.png",
+    "/Users/josh/AI-worker/reports/.work/07-check-absent.png"
+  ],
+  "consoleErrors": [],
+  "driver": "patchright (/Users/josh/.vscode/extensions/danielsanmedium.dscodegpt-3.24.87/standalone/)",
+  "launched": "node fixtures/ui-check/server.mjs",
+  "acceptance": "fixtures/ui-check/acceptance.json",
+  "authoredBy": "planner",
+  "selfGraded": false,
+  "reportDir": "reports/ui/save-note/latest"
+}
