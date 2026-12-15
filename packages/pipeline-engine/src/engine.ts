@@ -7,7 +7,7 @@ import { RulesEngine } from './rules-engine.js'
 import { addLessons, extractLessons, lessonsFor } from './lessons.js'
 import { basename, join } from 'path'
 import { mkdirSync, writeFileSync } from 'fs'
-import { ArtifactSet, composeInput, ensureBrowserVerdict, rejected, saveStep, writeSummary, type StepRecord } from './trade-run.js'
+import { ArtifactSet, composeInput, ensureBrowserVerdict, needsShellNudge, projectLayout, rejected, saveStep, writeSummary, type StepRecord } from './trade-run.js'
 import { ensureMachineVerdict, inspectDelivered } from './test-run.js'
 import { extractRuns, formatResults, runCommand, shellPolicy, type ShellPolicy } from './shell.js'
 
@@ -140,9 +140,22 @@ export class PipelineEngine extends EventEmitter {
       // Flow: the agent reads only the agents it is connected to (and its own earlier rounds)
       const from = agent.config.from
       const seen = from?.length ? steps.filter((s) => s.agentId === agent.config.id || from.includes(s.agentId)) : steps
-      const input = composeInput(task, seen, agent, checks, feedback, shell && { deliverables: vars.deliverables, output: vars.output, cwd: shell.cwd, allow: own ?? pack.shell!.allow }, rules, agent.config.receivesChecks ? [] : lessonsFor(configDir, pack.id, agent.config.id))
+      const input = composeInput(task, seen, agent, checks, feedback, shell && { deliverables: vars.deliverables, output: vars.output, cwd: shell.cwd, allow: own ?? pack.shell!.allow, layout: projectLayout(shell.cwd) }, rules, agent.config.receivesChecks ? [] : lessonsFor(configDir, pack.id, agent.config.id))
       let output = await this.runWithRetry(agent, input)
       const files = artifacts.add(output)
+      // A CLI model often sees its own tools turned off and stops. One reminder, then the normal command loop.
+      if (shell && needsShellNudge(output, agent.config.hands)) {
+        const remind = [
+          'The shell hand is available. Your own CLI tools are off on purpose; that is not a missing runner.',
+          'Commands run only from a ```run block, one command per line.',
+          `The project folder is ${shell.cwd}. A missing package.json or .git there does not mean the project is missing. Look in the subfolders.`,
+          'Do not report that the runner is unavailable. Write the ```run block now.',
+          agent.config.hands?.includes('browser') ? 'A browser check starts with `node {pack}/tools/browser-run.mjs find`.' : '',
+        ].filter(Boolean).join('\n')
+        const next = await this.runWithRetry(agent, `${input}\n\n# Your turns so far\n${output}\n\n# Continue\n${remind}`)
+        files.push(...artifacts.add(next))
+        output += `\n\n${TRANSCRIPT_MARK} shell reminder\n${next}`
+      }
       // Shell hand: run the agent's commands, show it the results, let it continue
       for (let turn = 1; shell && turn <= shell.maxTurns; turn++) {
         const cmds = extractRuns(output.split(TRANSCRIPT_MARK).pop()!)

@@ -130,7 +130,7 @@ Choose trades and the AI by hand (step 2 lists providers with ✓/✗). See [ai-
 | Option | Description |
 |--------|-------------|
 | `-t, --trade <ids>` | Comma list of trade ids |
-| `-p, --provider <name>` | `claude-cli`, `deepseek`, `ai-proxy`, `anthropic`, `openai`, `google`, `ollama` |
+| `-p, --provider <name>` | `claude-cli`, `grok-cli`, `codex-cli`, `deepseek`, `ai-proxy`, `anthropic`, `openai`, `google`, `ollama` |
 | `--reasoning <model>` / `--fast <model>` | Model ids, e.g. `claude-cli/sonnet`, `deepseek-chat` |
 | `-y, --yes` | Accept defaults |
 

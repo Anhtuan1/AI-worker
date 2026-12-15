@@ -12,6 +12,8 @@ export function checkAiCommand(): Command {
         console.log(chalk.gray('Route: local Claude CLI (your Claude Code login)'))
       } else if (model === 'grok-cli' || model.startsWith('grok-cli/')) {
         console.log(chalk.gray('Route: local Grok CLI (your grok.com login)'))
+      } else if (model === 'codex-cli' || model.startsWith('codex-cli/')) {
+        console.log(chalk.gray('Route: local Codex CLI (your ChatGPT login)'))
       } else if (model.startsWith('claude')) {
         const r = resolveClaudeRoute()
         const where = r.baseURL ? `${r.kind === 'openai' ? 'OpenAI-compatible' : 'Anthropic-format'} proxy ${r.baseURL}` : 'api.anthropic.com'

@@ -6,7 +6,7 @@
 
 ## What is AI-Worker?
 
-AI-Worker runs a company of AI agents from a browser workbench (and from the CLI). You add a project, the AI reads it, and a team of agents does the work: plan, build, review, and report. Each agent can use a different model — Claude CLI, Grok CLI, Grok (xAI), DeepSeek, Anthropic, OpenAI, Gemini, an AI proxy, or Ollama. Agents talk to GitHub, Jira, Figma and Slack through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), and they can ask you a question without stopping the rest of the run.
+AI-Worker runs a company of AI agents from a browser workbench (and from the CLI). You add a project, the AI reads it, and a team of agents does the work: plan, build, review, and report. Each agent can use a different model — Claude CLI, Grok CLI, Codex CLI, Grok (xAI), DeepSeek, Anthropic, OpenAI, Gemini, an AI proxy, or Ollama. Agents talk to GitHub, Jira, Figma and Slack through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), and they can ask you a question without stopping the rest of the run.
 
 ## Architecture
 
@@ -48,7 +48,7 @@ cp .env.example .env
 node packages/cli/dist/index.js check-ai   # one test prompt
 ```
 
-Claude CLI and Grok CLI use the login on this computer: **Settings → AI providers → Sign in**. GitHub, Jira, Figma and Slack are connected under **Settings → Integrations**. A key you type into `.env` yourself is picked up the next time the dashboard starts.
+Claude CLI, Grok CLI, and Codex CLI use the login on this computer: **Settings → AI providers → Sign in**. GitHub, Jira, Figma and Slack are connected under **Settings → Integrations**. A key you type into `.env` yourself is picked up the next time the dashboard starts.
 
 ### Choose your trade
 
@@ -108,13 +108,13 @@ The window is a workbench: a title bar, an activity bar, a side bar, editor tabs
 | Always-on | Master switch for the improvement loop |
 | Start with Windows | Start the dashboard at login, when the OS supports it |
 | Notifications | Browser alerts when a task finishes, fails, or waits |
-| AI providers | **Sign in** for Claude CLI and Grok CLI. **Save key** for DeepSeek, Grok (xAI), Anthropic, OpenAI, Gemini, and the AI proxy. **Test** sends one prompt. A saved key goes to `.env` and is not shown again. |
+| AI providers | **Sign in** for Claude CLI, Grok CLI, and Codex CLI. **Save key** for DeepSeek, Grok (xAI), Anthropic, OpenAI, Gemini, and the AI proxy. **Test** sends one prompt. A saved key goes to `.env` and is not shown again. |
 | Integrations | Connect **GitHub** (token, or **Connect with GitHub CLI** when `gh` is signed in), **Jira** (site, email, API token), **Figma** (personal access token), **Slack** (bot token `xoxb-`). The dashboard checks the service, then writes `.env`. Webhook secrets are optional. |
 | Audit log | Every dashboard change, always-on run, and deploy |
 
 On a project's **Team** tab, each agent's **AI** menu lists every provider, including ones that are not signed in yet. **Sign in to an AI** on that tab opens Settings. The new-project wizard uses the same list.
 
-The right-hand **agent panel** has the composer (pick a project and a team, type the work, Enter sends it), then approvals, an **Integrations** grid, group notifications, and run history. A name in that grid is green when the API credentials are saved. Click a name to open **Settings → Integrations**.
+The right-hand **agent panel** has the composer. **Who answers** stays on **The team** (pick a project and a team, type the work, Enter sends it) or names one AI. That AI replies in the panel and does not run the team. Below the composer: approvals, an **Integrations** grid, group notifications, and run history. A name in that grid is green when the API credentials are saved. Click a name to open **Settings → Integrations**.
 
 Keys and sign-in run only on the computer that runs AI-Worker. A signed-in phone can use the dashboard, but it cannot paste keys or start a CLI login.
 
@@ -139,7 +139,7 @@ The dashboard is organised **per project**.
      You can also describe an extra agent, add one from a template, or ask for a new proposal. A flow diagram shows who reads whose results.
   4. **First task.** Give a task to one agent or to the whole team, or create the project and give work later.
 
-  The team becomes the project's own workflow, `team`. Every agent can read the project through `peek.mjs` (read-only, private files hidden). The profile goes to `.ai-worker/profile.json`.
+  The team becomes the project's own workflow, `team`. Every agent can read the project through `peek.mjs` (private files hidden, quoted search text allowed), check syntax, run `git status`/`diff` (including `git -C` inside a subfolder), and run `pnpm`/`npm` scripts that exit: `test`, `test:e2e`, `test:e2e:ci`, `lint`, `typecheck`, `qa:*`, `build`, and `i18n:*`, plus a few arguments. `node --test` runs a project file, and one relative `node` script can run. `dev`, `start`, `watch`, `web`, seed, migration, format, and `npx` are not shell commands. The browser runner launches `dev`, `start`, `preview`, `serve`, or `web` in a subfolder, takes screenshots, then stops the server. The profile goes to `.ai-worker/profile.json`.
 - **Inside a project**, with a project switcher at the top:
   - **👥 Team**: the project profile (AI summary, your description; rescan or edit) and one card per agent. Each card shows the agent's flow connections, its own **AI** (change it in place) and its skills, plus these actions:
     - **▶ Give task**: that agent does the task, the reviewers after it check, and rejected work goes back to it.
@@ -392,6 +392,7 @@ Sign in and save keys in the dashboard: **Settings → AI providers**. On **Team
 |---|---|---|
 | Claude CLI | **Sign in** (`claude auth login`). Models `claude-cli/sonnet`, `claude-cli/haiku`, `claude-cli/opus` | yes |
 | Grok CLI | **Sign in** (`grok login`). Models `grok-cli/grok-4.7`, `grok-cli/grok-4.7-build-fast`, `grok-cli/grok-4.6` | yes |
+| Codex CLI | **Sign in** (`codex login`). Models `codex-cli/gpt-6-luna`, `codex-cli/gpt-5.6-luna` | yes |
 | Grok (xAI API) | `XAI_API_KEY`. Models `grok-4.7`, `grok-4.3`, `grok-4.20` | yes |
 | DeepSeek | `DEEPSEEK_API_KEY`. Text only | no |
 | AI proxy | `AI_PROXY_BASE_URL` (and key, format) | yes |

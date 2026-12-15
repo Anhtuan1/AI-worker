@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Read-only view of a project for the PO agent. Run from the project root.
-//   tree [dir]            files (2 levels below dir, private files hidden)
+//   tree [dir] [depth]    files under dir (depth 1–6, default 2). A bare number is the depth of the project root.
 //   read <file> [line]    a text file, 200 lines from [line]
 //   grep <text> [dir]     lines containing the text (case-insensitive), max 80
 //   log                   last 30 git commits
@@ -41,9 +41,25 @@ function walk(dir, depth, out) {
   }
 }
 
+const depthOf = (v, fallback) => {
+  const n = parseInt(v, 10)
+  return Number.isFinite(n) ? Math.min(6, Math.max(1, n)) : fallback
+}
+
 try {
   if (cmd === 'tree') {
-    const out = []; walk(safe(a1), 2, out); console.log(out.join('\n') || '(empty)')
+    // `tree 2` used to look for a folder named "2" and print (empty). A number is a depth.
+    let dirArg = a1 || '.'
+    let depth = 2
+    if (a1 && /^\d+$/.test(a1) && !a2) { dirArg = '.'; depth = depthOf(a1, 2) }
+    else if (a2 && /^\d+$/.test(a2)) depth = depthOf(a2, 2)
+    const abs = safe(dirArg)
+    if (!existsSync(abs) || !statSync(abs).isDirectory()) {
+      console.log(`error: no such folder: ${dirArg}`)
+      process.exitCode = 1
+    } else {
+      const out = []; walk(abs, depth, out); console.log(out.join('\n') || '(empty)')
+    }
   } else if (cmd === 'read') {
     const f = safe(a1)
     if (!statSync(f).isFile()) throw new Error('not a file')
@@ -79,7 +95,7 @@ try {
       console.log(existsSync(f) ? readFileSync(f, 'utf8').slice(0, 12000) : '(no summary)')
     }
   } else {
-    console.log('commands: tree [dir] | read <file> [line] | grep <text> [dir] | log | runs | run <id>')
+    console.log('commands: tree [dir] [depth] | read <file> [line] | grep <text> [dir] | log | runs | run <id>')
   }
 } catch (e) {
   console.log('error: ' + e.message)

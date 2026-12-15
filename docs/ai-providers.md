@@ -20,7 +20,7 @@
 
 ## From the dashboard
 
-**Settings → AI providers** is where you sign in. Claude CLI and Grok CLI have **Sign in** (a window opens on this computer). The other providers have a key field; the key is written to `.env` and the running dashboard uses it immediately. It is not shown again.
+**Settings → AI providers** is where you sign in. Claude CLI, Grok CLI, and Codex CLI have **Sign in** (a window opens on this computer). The other providers have a key field; the key is written to `.env` and the running dashboard uses it immediately. It is not shown again.
 
 On a project's **Team** tab, each agent's **AI** menu lists every provider, including ones that are not signed in yet. **Sign in to an AI** on that tab opens Settings.
 
@@ -30,6 +30,7 @@ On a project's **Team** tab, each agent's **AI** menu lists every provider, incl
 |---|---|---|---|
 | Claude CLI | `claude-cli/sonnet`, `claude-cli/haiku`, `claude-cli/opus` | Claude Code installed and logged in (`claude`); optional `CLAUDE_CLI_PATH` | yes |
 | Grok CLI | `grok-cli/grok-4.7`, `grok-cli/grok-4.7-build-fast`, `grok-cli/grok-4.6` | Grok CLI installed and logged in (`grok login`); optional `GROK_CLI_PATH` | yes |
+| Codex CLI | `codex-cli/gpt-6-luna`, `codex-cli/gpt-5.6-luna` | Codex CLI installed and logged in (`codex login`); optional `CODEX_CLI_PATH` | yes |
 | DeepSeek | `deepseek-chat`, `deepseek-reasoner` | `DEEPSEEK_API_KEY` | **no** |
 | Grok (xAI) | `grok-4.7`, `grok-4.3`, `grok-4.20` | `XAI_API_KEY` | yes |
 | AI proxy | `claude-…` | `AI_PROXY_BASE_URL`, `AI_PROXY_API_KEY`, `AI_PROXY_FORMAT` | yes |
@@ -49,6 +50,12 @@ Test one model: `ai-worker check-ai claude-cli/haiku`, `ai-worker check-ai deeps
 Each call runs `grok -p` headless as a plain model. Plan mode is off and the built-in tools are disallowed: plan mode starts the Grok Build agent, and `--max-turns 1` then exits with `max turns reached` as soon as that agent calls a tool, before it writes the answer. Up to 4 turns are allowed so a refused tool call can still be followed by the text. Memory is off, and the working directory is a fresh temp folder. Model ids are `grok-cli/<id>` where `<id>` is a name from `grok models` (`grok-4.7` by default, `grok-4.7-build-fast` for review and light work). Screenshots go through `--image`. The child process drops `XAI_API_KEY` so a placeholder in `.env` does not override the grok.com login. Set `GROK_CLI_USE_ENV_KEY=1` to keep it. Set `GROK_CLI_PATH` if `grok` is not on `PATH`.
 
 Test: `ai-worker check-ai grok-cli/grok-4.7`.
+
+### Codex CLI details
+
+Each call runs `codex exec` headless as a plain model. Built-in tools (shell, browser, computer use, web search) are disabled, the sandbox is read-only, and the working directory is a fresh temp folder. User config and MCP servers are not loaded, so a project's Codex setup cannot change the call. Auth still uses the ChatGPT login in `CODEX_HOME`. Model ids are `codex-cli/<id>` where `<id>` is a name from `codex debug models` that this ChatGPT account can use (`gpt-6-luna` by default, `gpt-5.6-luna` for lighter work). A model that exists in the CLI but is not on the ChatGPT plan is rejected by Codex. Screenshots go through `-i`. The child process drops `OPENAI_API_KEY` and `CODEX_API_KEY` so a placeholder in `.env` does not override the ChatGPT login. Set `CODEX_CLI_USE_ENV_KEY=1` to keep them. Set `CODEX_CLI_PATH` if `codex` is not on `PATH`.
+
+Test: `ai-worker check-ai codex-cli/gpt-6-luna`.
 
 ### Grok API details
 

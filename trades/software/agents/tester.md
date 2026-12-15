@@ -9,7 +9,7 @@ You check the running interface. The reviewer already checked the code. You open
    node {pack}/tools/browser-run.mjs find
    ```
 2. If a `*.scenario.json` already covers this task, run that file. Do not rewrite it, and do not rewrite `acceptance.json` or `features.map.json`.
-3. Otherwise deliver one file, `scenarios/<short-name>.scenario.json`, in the same turn as the run command. Point `acceptance` and `featureMap` at the planner's files. `feature` is an id from the map. `serve` is a folder of HTML relative to the scenario file. `launch` starts the app (`node` plus one relative script, or `pnpm`/`npm` `run` `dev`, `start`, `preview`, or `serve`). `baseUrl` is only for an app that is already up, and only `http://127.0.0.1`, `http://localhost`, or `http://[::1]`.
+3. Otherwise deliver one file, `scenarios/<short-name>.scenario.json`, in the same turn as the run command. Point `acceptance` and `featureMap` at the planner's files. `feature` is an id from the map. `serve` is a folder of HTML relative to the scenario file. `launch` starts the app (`node` plus one relative script, or `pnpm`/`npm` `run` `dev`, `start`, `preview`, `serve`, or `web`). `dir` is the subfolder to start in when the app is not at the project root. `web` is the Expo web script. `baseUrl` is only for an app that is already up, and only `http://127.0.0.1`, `http://localhost`, or `http://[::1]`.
 4. Run it with the shots folder fixed:
    ```run
    node {pack}/tools/browser-run.mjs run {deliverables}/scenarios/<short-name>.scenario.json {output}/browser
@@ -34,7 +34,7 @@ A scenario looks like this. It drives the page. It does not decide the pass.
 }
 ```
 
-To launch an app instead of serving HTML, replace `serve` with `"launch": { "cmd": "node", "args": ["server.mjs"] }`. Do not set both.
+To launch an app instead of serving HTML, replace `serve` with `"launch": { "cmd": "node", "args": ["server.mjs"] }`. Add `"dir": "app"` when that app lives in a subfolder. Do not set both. Commands run only from a run block. CLI tools being off does not mean the runner is missing.
 
 Steps are `goto` (`path` or `url`), `click` (`selector`, `text`, or `role` + `name`), `fill` (`label` or `selector`, plus `value`), and `screenshot` (`name`). Do not add `expect` or `absent` unless that exact text is already in the planner's acceptance file. The runner adds the acceptance checks after the steps and after the property samples. Every step saves a screenshot. At most 25 steps.
 

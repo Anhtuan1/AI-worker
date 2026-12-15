@@ -23,7 +23,7 @@
   "starterTasks": ["Propose the 5 most valuable next improvements for this project"],
   "shell": {
     "cwd": ".",
-    "allow": ["node \\{pack\\}/tools/peek\\.mjs (tree|read|grep|log|runs|run)( [^ ]+){0,2}"],
+    "allow": ["node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,4}"],
     "timeoutSec": 60,
     "maxTurns": 6
   }

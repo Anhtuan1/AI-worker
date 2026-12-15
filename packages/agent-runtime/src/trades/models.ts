@@ -24,6 +24,8 @@ export const PROVIDERS: ProviderOption[] = [
     models: { reasoning: 'claude-cli/sonnet', fast: 'claude-cli/haiku' }, more: ['claude-cli/opus'], vision: true, needs: ['claude (Claude Code) on PATH'] },
   { id: 'grok-cli', label: 'Grok CLI (grok.com sign-in, no API key needed)', cost: 'included in your Grok plan',
     models: { reasoning: 'grok-cli/grok-4.7', fast: 'grok-cli/grok-4.7-build-fast' }, more: ['grok-cli/grok-4.6', 'grok-cli/grok-4.5'], vision: true, needs: ['grok on PATH'] },
+  { id: 'codex-cli', label: 'Codex CLI (ChatGPT sign-in, no API key needed)', cost: 'included in your ChatGPT plan',
+    models: { reasoning: 'codex-cli/gpt-6-luna', fast: 'codex-cli/gpt-5.6-luna' }, more: [], vision: true, needs: ['codex on PATH'] },
   { id: 'deepseek', label: 'DeepSeek API', cost: 'cheapest, cannot see images',
     models: { reasoning: 'deepseek-chat', fast: 'deepseek-chat' }, more: ['deepseek-reasoner'], vision: false, needs: ['DEEPSEEK_API_KEY'] },
   { id: 'xai', label: 'Grok (xAI API)', cost: 'pay per token, can see images',
@@ -60,12 +62,18 @@ export function grokCliInstalled(env: NodeJS.ProcessEnv = process.env): boolean 
   return cliInstalled('grok', env.GROK_CLI_PATH, env)
 }
 
+/** Is the Codex CLI installed? (looks on PATH, no process spawned) */
+export function codexCliInstalled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return cliInstalled('codex', env.CODEX_CLI_PATH, env)
+}
+
 /** Which providers are usable right now. */
 export function providerAvailability(env: NodeJS.ProcessEnv = process.env): Record<string, boolean> {
   const claude = resolveClaudeRoute(env)
   return {
     'claude-cli': claudeCliInstalled(env),
     'grok-cli': grokCliInstalled(env),
+    'codex-cli': codexCliInstalled(env),
     deepseek: real(env.DEEPSEEK_API_KEY),
     xai: real(env.XAI_API_KEY),
     'ai-proxy': !!(claude.kind === 'openai' || (claude.baseURL && real(env.AI_PROXY_BASE_URL))),
@@ -85,7 +93,7 @@ export interface ModelChoice {
 /** Usable providers in recommended order (used as the default pick). */
 export function chooseModels(env: NodeJS.ProcessEnv = process.env): ModelChoice[] {
   const ok = providerAvailability(env)
-  const order = ['ai-proxy', 'grok-cli', 'claude-cli', 'xai', 'anthropic', 'deepseek', 'openai', 'google', 'ollama']
+  const order = ['ai-proxy', 'grok-cli', 'claude-cli', 'codex-cli', 'xai', 'anthropic', 'deepseek', 'openai', 'google', 'ollama']
   return order.filter((id) => ok[id]).map((id) => {
     const p = PROVIDERS.find((x) => x.id === id)!
     return { provider: id, models: p.models, reason: p.label }

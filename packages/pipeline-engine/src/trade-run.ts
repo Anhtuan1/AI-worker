@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { extractRuns } from './shell.js'
 import type { CheckResult, TradePack } from '@ai-worker/shared'
 import { extractFiles, writeArtifacts, runChecks, formatChecks } from '@ai-worker/agent-runtime'
 import type { Artifact, BaseAgent } from '@ai-worker/agent-runtime'
@@ -19,7 +20,35 @@ export interface StepRecord {
 }
 
 /** Input for one agent: the task, what earlier agents produced, and (for reviewers) the check report. */
-export interface ShellBrief { cwd: string; allow: string[]; deliverables: string; output: string }
+export interface ShellBrief { cwd: string; allow: string[]; deliverables: string; output: string; layout?: string }
+
+/** A model that says the runner is missing, or a browser checker that never wrote a command. */
+const FALSE_RUNNER = /shell hand|browser runner|shell\/browser runner|không được cung cấp như công cụ|not provided as (?:a |an )?(?:current )?(?:execution )?tool|runner is not available|không thể chạy app|không tìm thấy project/i
+
+export function needsShellNudge(output: string, hands: string[] | undefined): boolean {
+  if (extractRuns(output).length) return false
+  if (hands?.includes('browser')) return true
+  return !!hands?.includes('shell') && FALSE_RUNNER.test(output)
+}
+
+/** What is actually in the project folder, so a missing root package.json is not read as a missing project. */
+export function projectLayout(cwd: string): string {
+  let names: string[] = []
+  try {
+    names = readdirSync(cwd, { withFileTypes: true })
+      .filter((d) => d.name !== 'node_modules' && !d.name.startsWith('.'))
+      .map((d) => (d.isDirectory() ? `${d.name}/` : d.name))
+      .sort()
+      .slice(0, 40)
+  } catch { /* the brief still names the folder */ }
+  const pkg = existsSync(join(cwd, 'package.json'))
+  const git = existsSync(join(cwd, '.git'))
+  return [
+    `Top level: ${names.join(', ') || '(nothing visible)'}`,
+    pkg ? 'package.json is in this folder.' : 'No package.json in this folder. Apps may live in a subfolder.',
+    git ? 'This folder is a git repository.' : 'This folder is not a git repository. A repo may be inside a subfolder.',
+  ].join(' ')
+}
 
 export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent, checks?: CheckResult[], feedback?: string, shell?: ShellBrief, rules: string[] = [], lessons: string[] = []): string {
   const parts = [`# Task\n${task}`]
@@ -36,11 +65,13 @@ export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent
   if (feedback) parts.push(`# Reviewer feedback to address\n${feedback}\nDeliver the corrected files in full.`)
   if (shell) parts.push([
     '# Shell hand',
-    `You can run commands in ${shell.cwd}. Put them in a \`\`\`run block, one command per line; you will see the output and can continue.`,
+    `You can run commands in ${shell.cwd}. Your own CLI tools are off on purpose. A \`\`\`run block is the shell, and it is available in this turn. Do not report that the runner is missing.`,
+    'Put commands in a ```run block, one command per line. You will see the output and can continue.',
     `Only commands matching these patterns run: ${shell.allow.map((a) => `\`${a}\``).join(', ')}.`,
     'No pipes, redirects, ; & $ or %VAR%. {deliverables} is replaced by the folder your ```file: blocks are saved in.',
+    shell.layout ?? '',
     'Finish with a report that has no run block.',
-  ].join('\n'))
+  ].filter(Boolean).join('\n'))
   parts.push(`# Your turn\nYou are ${agent.config.name}. Do your part now.`)
   return parts.join('\n\n')
 }

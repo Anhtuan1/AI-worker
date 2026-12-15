@@ -208,7 +208,7 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
       return PROVIDERS.map((p) => ({
         id: p.id, label: p.label, cost: p.cost, available: !!ok[p.id], needs: p.needs, vision: p.vision,
         models: [...new Set([p.models.reasoning, p.models.fast, ...p.more])],
-        connect: (p.id === 'claude-cli' || p.id === 'grok-cli' ? 'cli' : p.id === 'ollama' ? 'local' : 'key') as 'cli' | 'key' | 'local',
+        connect: (p.id === 'claude-cli' || p.id === 'grok-cli' || p.id === 'codex-cli' ? 'cli' : p.id === 'ollama' ? 'local' : 'key') as 'cli' | 'key' | 'local',
         secret: PROVIDER_SECRET[p.id] ?? null,
       }))
     },
@@ -252,6 +252,22 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
         if (model.startsWith('claude-cli/') || !/api ?key|authToken|authentication|401|unauthori[sz]ed/i.test((e as Error).message)) throw e
         return call(cli)
       }
+    },
+    async askDirect(project, prompt, model, history = []) {
+      folder(project)
+      const id = model.trim()
+      if (!id) throw new Error('Choose an AI')
+      const text = prompt.trim()
+      if (!text) throw new Error('Write a question')
+      const prior = history.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim()).slice(-8)
+      const result = await getProvider(id).complete(id, [
+        { role: 'system', content: `The owner is working in the project "${project}". Answer them directly. Do not start a team, do not edit files, and do not claim that work was done.` },
+        ...prior.map((m) => ({ role: m.role, content: m.content })),
+        { role: 'user', content: text },
+      ])
+      const out = result.content.trim()
+      if (!out) throw new Error('The AI returned no answer')
+      return out
     },
     autostart: () => autostartState(),
     setAutostart: (on, port) => setAutostart(on, port),

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { fileURLToPath } from 'url'
@@ -17,6 +17,13 @@ describe('ui check ruler', () => {
     expect(() => launchCommand({ cmd: 'rm', args: ['-rf', '.'] }, dir)).toThrow(/refused/)
     expect(() => launchCommand({ cmd: 'node', args: ['../secret.mjs'] }, dir)).toThrow(/relative/)
     expect(() => launchCommand({ cmd: 'npm', args: ['run', 'test'] }, dir)).toThrow(/dev, start, preview/)
+    expect(launchCommand({ cmd: 'pnpm', args: ['run', 'web'] }, dir)).toEqual({ cmd: 'pnpm', args: ['run', 'web'] })
+    expect(() => launchCommand({ cmd: 'npm', args: ['run', 'start:dev'] }, dir)).toThrow(/dev, start, preview/)
+    mkdirSync(join(dir, 'app'))
+    writeFileSync(join(dir, 'app', 'server.mjs'), 'console.log(1)\n')
+    expect(launchCommand({ cmd: 'pnpm', args: ['run', 'dev'], dir: 'app' }, dir)).toEqual({ cmd: 'pnpm', args: ['run', 'dev'], cwd: join(dir, 'app') })
+    expect(launchCommand({ cmd: 'node', args: ['server.mjs'], dir: 'app' }, dir)).toEqual({ cmd: 'node', args: ['server.mjs'], cwd: join(dir, 'app') })
+    expect(() => launchCommand({ cmd: 'pnpm', args: ['run', 'dev'], dir: '../outside' }, dir)).toThrow(/relative/)
   })
 
   it('eval: the tester cannot supply the pass line', () => {

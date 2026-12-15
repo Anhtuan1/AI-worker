@@ -82,6 +82,8 @@ export interface RunControl {
   chat?(project: string, trade: string, agent: string, text?: string): Promise<unknown[]> | unknown[]
   /** One-off question to the project's AI (editor: inline edit, explain). tier 'fast' = the cheap model. */
   ask?(project: string, prompt: string, tier?: 'reasoning' | 'fast'): Promise<string>
+  /** One question to a named model. The answer is text only: no team, no tools, no files. */
+  askDirect?(project: string, prompt: string, model: string, history?: Array<{ role: 'user' | 'assistant'; content: string }>): Promise<string>
   clearChat?(project: string, trade: string, agent: string): void
   agentTemplates?(): unknown[]
   saveAgentTemplate?(t: Record<string, unknown>): unknown
@@ -141,7 +143,7 @@ export function mountControl(
   })
   autopilot = new Autopilot(control, queue, settings, (project) => io.broadcast({ type: 'project', project }))
 
-  app.use(['/api/control', '/api/runs', '/api/queue', '/api/projects', '/api/settings', '/api/integrations', '/api/fs', '/api/skills', '/api/audit', '/api/agent-templates', '/api/scan', '/api/team'], (req, res, next) => {
+  app.use(['/api/control', '/api/runs', '/api/ask', '/api/queue', '/api/projects', '/api/settings', '/api/integrations', '/api/fs', '/api/skills', '/api/audit', '/api/agent-templates', '/api/scan', '/api/team'], (req, res, next) => {
     if (!isSafeRequest(req)) { res.status(403).json({ error: 'only from this machine' }); return }
     // Every change goes to the audit log, with whether it worked
     if (req.method === 'POST') {
@@ -371,6 +373,29 @@ export function mountControl(
     const added = queue.addTask({ project: name, trade, task: task.trim(), deploy: deploy === true, autoApprove: autoApprove === true, agent: typeof agent === 'string' && agent ? agent : undefined })
     queue.tick()
     return { ok: true, queued: added, waiting: added[0].status !== 'running' }
+  }))
+  // One named model answers in the composer. This does not enter the queue or the team pipeline.
+  app.post('/api/ask', (req, res) => guardAsync(res, async () => {
+    const b = body(req)
+    const name = typeof b.project === 'string' ? b.project : ''
+    const model = typeof b.model === 'string' ? b.model.trim() : ''
+    const prompt = typeof b.prompt === 'string' ? b.prompt.trim() : ''
+    if (!name || !model || !prompt) throw new Error('project, model and prompt are required')
+    if (model.length > 200) throw new Error('Unknown model')
+    if (prompt.length > 16000) throw new Error('That question is too long')
+    project(name)
+    const raw = Array.isArray(b.history) ? b.history.slice(-8) : []
+    const history: Array<{ role: 'user' | 'assistant'; content: string }> = []
+    for (const m of raw) {
+      if (!m || typeof m !== 'object') continue
+      const role = (m as { role?: unknown }).role
+      const content = (m as { content?: unknown }).content
+      if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string') continue
+      const text = content.trim().slice(0, 4000)
+      if (text) history.push({ role, content: text })
+    }
+    const text = await need('askDirect')(name, prompt, model, history)
+    return { text }
   }))
   app.get('/api/queue', (_, res) => guard(res, () => queue.list()))
   app.post('/api/queue/:id/approve', (req, res) => guard(res, () => { const it = queue.approve(req.params.id); queue.tick(); return it }))

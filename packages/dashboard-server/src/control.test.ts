@@ -12,6 +12,7 @@ const RUN = '202612120100-software-abc'
 describe('dashboard control API', () => {
   let dir: string, server: DashboardServer, base: string, busy: boolean
   let started: unknown[]
+  let asked: unknown[]
   let pending: Array<(verdict: string, out?: string) => void>
   const finishRun = (verdict: string, out?: string) => pending.shift()!(verdict, out)
 
@@ -26,6 +27,7 @@ describe('dashboard control API', () => {
     writeFileSync(join(dir, 'secret.txt'), 'secret')
     busy = false
     started = []
+    asked = []
     pending = []
     mkdirSync(join(dir, 'site2'), { recursive: true })
     const engine = Object.assign(new EventEmitter(), { getState: () => null, isBusy: () => busy, pause() {}, resume() {}, stop() {} })
@@ -42,6 +44,11 @@ describe('dashboard control API', () => {
           started.push(r)
           busy = true
           return new Promise((done) => pending.push((verdict, out = runDir) => { busy = pending.length > 0; done({ outputDir: out, verdict }) }))
+        },
+        askDirect: async (project: string, prompt: string, model: string, history?: unknown) => {
+          asked.push({ project, prompt, model, history })
+          if (model === 'nope') throw new Error('Unknown model: nope')
+          return 'Direct answer'
         },
       },
     })
@@ -75,6 +82,25 @@ describe('dashboard control API', () => {
     await until(async () => started.length === 2)
     expect(started).toMatchObject([{ task: 'first' }, { task: 'second' }])
     expect((await queue())[0]).toMatchObject({ status: 'done', verdict: 'approved', runId: RUN })
+  })
+
+  it('asks one model and does not queue a team run', async () => {
+    const ok = await post('/api/ask', {
+      project: 'site', model: 'grok-cli/grok-4.7', prompt: '  What is 2+2? ',
+      history: [{ role: 'user', content: ' earlier ' }, { role: 'nope', content: 'drop me' }, { role: 'assistant', content: '  four ' }, { content: 'missing role' }],
+    })
+    expect(ok.status).toBe(200)
+    expect(await ok.json()).toEqual({ text: 'Direct answer' })
+    expect(asked).toEqual([{
+      project: 'site', prompt: 'What is 2+2?', model: 'grok-cli/grok-4.7',
+      history: [{ role: 'user', content: 'earlier' }, { role: 'assistant', content: 'four' }],
+    }])
+    expect(started).toHaveLength(0)
+    expect(await queue()).toEqual([])
+    expect((await post('/api/ask', { project: 'site', model: 'grok-cli/grok-4.7', prompt: ' ' })).status).toBe(400)
+    expect((await post('/api/ask', { project: 'missing', model: 'grok-cli/grok-4.7', prompt: 'hi' })).status).toBe(400)
+    expect((await post('/api/ask', { project: 'site', model: 'nope', prompt: 'hi' })).status).toBe(400)
+    expect(started).toHaveLength(0)
   })
 
   it('deploys after an approved task once the owner approves, and skips after a rejection', async () => {

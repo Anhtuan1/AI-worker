@@ -548,7 +548,7 @@ async function waitForHttp(url) {
 function startLaunch(scenario, cwd) {
   return freePort().then((port) => {
     const child = spawn(scenario.launchSpec.cmd, scenario.launchSpec.args, {
-      cwd,
+      cwd: scenario.launchSpec.cwd || cwd,
       env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' },
       stdio: 'ignore',
     })

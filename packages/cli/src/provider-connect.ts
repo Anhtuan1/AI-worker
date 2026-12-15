@@ -3,7 +3,7 @@ import { spawn } from 'child_process'
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'fs'
 import { resolve } from 'path'
 import { fileURLToPath } from 'url'
-import { claudeCliInstalled, grokCliInstalled } from '@ai-worker/agent-runtime'
+import { claudeCliInstalled, codexCliInstalled, grokCliInstalled } from '@ai-worker/agent-runtime'
 
 /** Provider id → the one env var the dashboard may write. */
 export const PROVIDER_SECRET: Record<string, string> = {
@@ -64,6 +64,10 @@ const LOGIN: Record<string, { bin: string; pathEnv: string; args: string[]; inst
   'grok-cli': {
     bin: 'grok', pathEnv: 'GROK_CLI_PATH', args: ['login', '--oauth'], installed: grokCliInstalled,
     missing: 'Grok CLI is not installed. Install Grok, then sign in.',
+  },
+  'codex-cli': {
+    bin: 'codex', pathEnv: 'CODEX_CLI_PATH', args: ['login'], installed: codexCliInstalled,
+    missing: 'Codex CLI is not installed. Install Codex, then sign in.',
   },
 }
 

@@ -14,6 +14,12 @@ describe('audit labels', () => {
     expect(JSON.stringify(d)).not.toContain('gho_secret')
   })
 
+  it('records a direct question and leaves the prompt out', () => {
+    const d = describeChange('/api/ask', { project: 'site', model: 'grok-cli/grok-4.7', prompt: 'secret question text' })
+    expect(d).toEqual({ action: 'Asked one AI', project: 'site', detail: 'grok-cli/grok-4.7' })
+    expect(JSON.stringify(d)).not.toContain('secret question')
+  })
+
   it('records a CLI sign-in without extra body fields', () => {
     expect(describeChange('/api/settings/login', { provider: 'grok-cli' })).toEqual({
       action: 'Started AI sign-in', detail: 'grok-cli',

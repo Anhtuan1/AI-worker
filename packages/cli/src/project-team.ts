@@ -14,14 +14,28 @@ export interface TeamAgentInput {
   from?: string[]; sendBackTo?: string | null
 }
 
-/** Commands every team agent may run: read the project (private files hidden) and check syntax. */
+/** A project-relative path: no spaces, no "..", no leading slash. */
+const REL = '[A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*'
+/** A script-name piece that exits. Watch, UI, report, headed, debug, and docker modes stay off. */
+const SEG = '(?!(?:watch|ui|report|headed|debug|docker)\\b)[A-Za-z0-9_-]+'
+/** An extra argument that cannot climb out with "..". */
+const ARG = '(?:(?!.*\\.\\.)[^\\s"\']+)'
+
+/**
+ * Commands every team agent may run.
+ * Read the project, check syntax, run tests and one project script, and drive the browser runner.
+ * Starting a dev server is not here: that process never exits. The browser runner's launch does it and then stops it.
+ */
 export const TEAM_SHELL_ALLOW = [
-  'node \\{pack\\}/tools/peek\\.mjs (tree|read|grep|log|runs|run)( [^ ]+){0,2}',
+  `node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s"']+|"[^"]*"|'[^']*')){0,4}`,
   'node \\{pack\\}/tools/browser-run\\.mjs find',
   'node \\{pack\\}/tools/browser-run\\.mjs run [^ ]+( [^ ]+)?',
   'php -l [^ ]+',
   'node --check [^ ]+',
-  'git (status|diff)( [^ ]+){0,2}',
+  `git(?: -C ${REL})? (?:status|diff)(?: (?:[^\\s"']+|"[^"]*"|'[^']*')){0,3}`,
+  `(?:pnpm|npm)(?: --(?:dir|prefix) ${REL})? run (?:(?:test|qa|i18n)(?::${SEG})*|lint|typecheck|build)(?: ${ARG}){0,4}`,
+  `node --test(?: ${REL}\\.(?:mjs|cjs|js|ts)){1,6}`,
+  `node ${REL}\\.(?:mjs|cjs|js)(?: [^\\s"']+){0,4}`,
 ]
 
 const COLORS = ['#00ccff', '#00ff88', '#c084fc', '#ff9500', '#f472b6', '#facc15', '#34d399', '#0088ff']
@@ -62,7 +76,7 @@ export function writeTeamWorkflow(configDir: string, input: { id?: string; name:
     status: 'ready', deliverable: 'Changed project files and a short report', missingHands: [],
     agents, pipeline: order, checks: [], humanGates: ['Apply files to the project', 'Deploy'], businessRules: [],
     starterTasks: (input.starterTasks ?? []).slice(0, 8), maxRevisions: 2,
-    shell: { cwd: '.', allow: TEAM_SHELL_ALLOW, timeoutSec: 120, maxTurns: 6 },
+    shell: { cwd: '.', allow: TEAM_SHELL_ALLOW, timeoutSec: 180, maxTurns: 6 },
   }
   const errs = validateTradePack(pack)
   if (errs.length) throw new Error(errs.join('; '))

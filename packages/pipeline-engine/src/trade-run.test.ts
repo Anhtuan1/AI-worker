@@ -140,6 +140,7 @@ describe('lessons from rejections', () => {
 
       expect(extractLessons('Looks fine overall.\nVERDICT: APPROVE')).toEqual([])
       expect(extractLessons('The form posts to an endpoint that does not exist anymore. VERDICT: REJECT')).toEqual(['The form posts to an endpoint that does not exist anymore.'])
+      expect(extractLessons('- The form posts to a missing endpoint now\n- shell/browser runner không được cung cấp như công cụ thực thi hiện tại và không có ảnh\nVERDICT: REJECT')).toEqual(['The form posts to a missing endpoint now'])
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })

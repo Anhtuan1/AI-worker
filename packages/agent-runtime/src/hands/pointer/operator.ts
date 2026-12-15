@@ -92,7 +92,7 @@ function toAction(d: Decision): PointerAction {
 export async function operate(o: OperateOptions): Promise<OperateResult> {
   const maxActions = o.maxActions ?? 30
   if (!supportsImages(o.model)) {
-    throw new Error(`${o.model} cannot see screenshots. Use a vision model: claude-cli/sonnet, claude-*, grok-*, gpt-4o or gemini-*.`)
+    throw new Error(`${o.model} cannot see screenshots. Use a vision model: claude-cli/sonnet, codex-cli/gpt-6-luna, claude-*, grok-*, gpt-4o or gemini-*.`)
   }
   const complete = o.complete ?? (async (m: LLMMessage[]) => (await getProvider(o.model).complete(o.model, m)).content)
   const session = new PointerSession(o.driver, o.app, { dir: o.outputDir, maxActions, windowTitle: o.windowTitle })

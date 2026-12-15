@@ -22,6 +22,9 @@ export interface Lesson {
 const KEEP = 150
 const file = (configDir: string) => join(configDir, 'lessons.json')
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/** A reviewer once copied an agent's excuse that the runner was missing. That excuse is false: the shell hand was there. */
+const FALSE_RUNNER = /shell hand|browser runner|shell\/browser runner|không được cung cấp như công cụ|not provided as (?:a |an )?(?:current )?(?:execution )?tool|runner is not available|không thể chạy app|không tìm thấy project/i
+export const usableLesson = (text: string) => !FALSE_RUNNER.test(text)
 
 export function readLessons(configDir: string): Lesson[] {
   try { return JSON.parse(readFileSync(file(configDir), 'utf8')) as Lesson[] } catch { return [] }
@@ -41,8 +44,8 @@ export function extractLessons(review: string, max = 5): string[] {
     .map((l) => /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(l)?.[1])
     .filter((l): l is string => !!l)
     .map(clean)
-    .filter((l) => l.length >= 15 && !/VERDICT\s*:/i.test(l) && !/^(ok|pass|đạt|✅)/i.test(l))
-  const picked = points.length ? points : body.split(/(?<=[.!?])\s+/).map(clean).filter((l) => l.length >= 25 && !/VERDICT\s*:/i.test(l)).slice(0, 1)
+    .filter((l) => l.length >= 15 && !/VERDICT\s*:/i.test(l) && !/^(ok|pass|đạt|✅)/i.test(l) && usableLesson(l))
+  const picked = points.length ? points : body.split(/(?<=[.!?])\s+/).map(clean).filter((l) => l.length >= 25 && !/VERDICT\s*:/i.test(l) && usableLesson(l)).slice(0, 1)
   return [...new Set(picked)].slice(0, max).map((l) => (l.length > 240 ? l.slice(0, 237) + '…' : l))
 }
 
@@ -64,7 +67,7 @@ export function addLessons(configDir: string, x: { trade: string; agent: string;
 /** Lessons to remind an agent of: the most repeated, then the newest. */
 export function lessonsFor(configDir: string, trade: string, agent: string, n = 8): string[] {
   return readLessons(configDir)
-    .filter((l) => l.trade === trade && l.agent === agent)
+    .filter((l) => l.trade === trade && l.agent === agent && usableLesson(l.text))
     .sort((a, b) => b.hits - a.hits || b.at - a.at)
     .slice(0, n)
     .map((l) => l.text)

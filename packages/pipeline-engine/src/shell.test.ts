@@ -99,3 +99,45 @@ describe('per-agent shellAllow', () => {
     expect(a.inputs[1]).toMatch(/node --version\n\(exit 0\)\nv\d+/)
   })
 })
+
+describe('shell reminder when a model skips the runner', () => {
+  let dir: string
+  afterEach(() => dir && rmSync(dir, { recursive: true, force: true }))
+
+  it('asks once for a run block, then runs the command', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'shell-nudge-'))
+    const pack: TradePack = { ...getTradePack('content'), checks: [], shell: { cwd: dir, allow: ['node --version'], maxTurns: 2 } }
+    const worker = new ScriptedAgent({ id: 'worker', name: 'Worker', hands: ['shell'] }, [
+      'Không thể chạy app, e2e hay chụp ảnh: shell/browser runner không được cung cấp như công cụ thực thi hiện tại.',
+      '```run\nnode --version\n```',
+      'Ran it.',
+    ])
+    await new PipelineEngine().startTrade({ pack, task: 't', models: { reasoning: 'x', fast: 'x' }, configDir: join(dir, 'cfg'), outputRoot: dir, agents: [worker] })
+    expect(worker.inputs).toHaveLength(3)
+    expect(worker.inputs[0]).toContain('Do not report that the runner is missing')
+    expect(worker.inputs[1]).toContain('Write the ```run block now')
+    expect(worker.inputs[1]).toContain(dir)
+    expect(worker.inputs[2]).toMatch(/node --version\n\(exit 0\)/)
+  })
+
+  it('leaves a finished shell reply alone', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'shell-quiet-'))
+    const pack: TradePack = { ...getTradePack('content'), checks: [], shell: { cwd: dir, allow: ['node --version'] } }
+    const worker = new ScriptedAgent({ id: 'worker', name: 'Worker', hands: ['shell'] }, ['No commands this time. The report is done.'])
+    await new PipelineEngine().startTrade({ pack, task: 't', models: { reasoning: 'x', fast: 'x' }, configDir: join(dir, 'cfg'), outputRoot: dir, agents: [worker] })
+    expect(worker.inputs).toHaveLength(1)
+  })
+
+  it('asks a browser checker that never wrote a command', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'shell-browser-'))
+    const pack: TradePack = { ...getTradePack('content'), checks: [], shell: { cwd: dir, allow: ['node --version'], maxTurns: 1 } }
+    const tester = new ScriptedAgent({ id: 'tester', name: 'Tester', hands: ['browser', 'shell'], receivesChecks: true }, [
+      'I looked at the source and approved it.',
+      '```run\nnode --version\n```',
+      'VERDICT: REJECT',
+    ])
+    await new PipelineEngine().startTrade({ pack, task: 't', models: { reasoning: 'x', fast: 'x' }, configDir: join(dir, 'cfg'), outputRoot: dir, agents: [tester] })
+    expect(tester.inputs[1]).toContain('browser-run.mjs find')
+    expect(tester.inputs[2]).toMatch(/\(exit 0\)/)
+  })
+})

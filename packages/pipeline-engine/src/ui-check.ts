@@ -25,6 +25,8 @@ export interface RawStep {
 export interface LaunchSpec {
   cmd: string
   args: string[]
+  /** Absolute folder to start in, when the app is not at the project root. */
+  cwd?: string
 }
 
 export interface FeatureEntry {
@@ -58,7 +60,7 @@ export interface PrepareInput {
   feature?: string
   acceptance?: string
   featureMap?: string
-  launch?: { cmd?: string; args?: unknown }
+  launch?: { cmd?: string; args?: unknown; dir?: unknown }
   fileDir: string
   projectRoot: string
 }
@@ -135,27 +137,39 @@ function readJson(file: string): unknown {
   }
 }
 
-/** node server.mjs, or pnpm/npm run dev|start|preview|serve. Nothing else. */
-export function launchCommand(launch: { cmd?: string; args?: unknown } | undefined, projectRoot: string): LaunchSpec {
+/** A relative subfolder, or the project root when dir is omitted. */
+function launchDir(dir: unknown, projectRoot: string): string | undefined {
+  if (dir == null || dir === '' || dir === '.') return undefined
+  const rel = String(dir)
+  if (isAbsolute(rel) || rel.split(/[/\\]/).includes('..')) throw new Error('launch dir must be a relative folder inside the project')
+  const abs = resolve(projectRoot, rel)
+  if (!inside(projectRoot, abs) || !existsSync(abs) || !statSync(abs).isDirectory()) throw new Error(`launch dir not found: ${rel}`)
+  return abs
+}
+
+/** node server.mjs, or pnpm/npm run dev|start|preview|serve|web. Nothing else. dir starts that command in a subfolder. */
+export function launchCommand(launch: { cmd?: string; args?: unknown; dir?: unknown } | undefined, projectRoot: string): LaunchSpec {
   const cmd = String(launch?.cmd || '')
   const bin = basename(cmd)
   const args = Array.isArray(launch?.args) ? launch.args.map((a) => String(a)) : []
+  const cwd = launchDir(launch?.dir, projectRoot)
+  const base = cwd ?? projectRoot
   if (bin === 'node') {
     if (args.length !== 1) throw new Error('launch node takes one script path inside the project')
     const script = args[0]
     if (!script || isAbsolute(script) || script.split(/[/\\]/).includes('..') || !/\.(m?js|cjs)$/.test(script)) {
       throw new Error('launch script must be a relative .js or .mjs file inside the project')
     }
-    const abs = resolve(projectRoot, script)
+    const abs = resolve(base, script)
     if (!inside(projectRoot, abs)) throw new Error('launch script is outside the project')
     if (!existsSync(abs)) throw new Error(`launch script not found: ${script}`)
-    return { cmd: 'node', args: [script] }
+    return cwd ? { cmd: 'node', args: [script], cwd } : { cmd: 'node', args: [script] }
   }
   if (bin === 'pnpm' || bin === 'npm') {
-    if (args.length !== 2 || args[0] !== 'run' || !/^(dev|start|preview|serve)$/.test(args[1])) {
-      throw new Error('launch pnpm or npm only runs dev, start, preview, or serve')
+    if (args.length !== 2 || args[0] !== 'run' || !/^(dev|start|preview|serve|web)$/.test(args[1])) {
+      throw new Error('launch pnpm or npm only runs dev, start, preview, serve, or web')
     }
-    return { cmd: bin, args }
+    return cwd ? { cmd: bin, args, cwd } : { cmd: bin, args }
   }
   throw new Error(`launch refused: ${cmd || '(empty)'} is not node, pnpm, or npm`)
 }

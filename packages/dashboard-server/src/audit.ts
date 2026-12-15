@@ -48,6 +48,7 @@ export function describeChange(path: string, body: Record<string, unknown>): { a
   if (path === '/api/settings/autostart') return { action: body.enabled ? 'Turned on start with Windows' : 'Turned off start with Windows' }
   if (path === '/api/projects') return { action: 'Add project', detail: short(body.path) }
   if (path === '/api/runs') return { action: 'Gave task', project: short(body.project), detail: `${short(body.trade)}: ${short(body.task)}${body.deploy ? ' (+ deploy)' : ''}` }
+  if (path === '/api/ask') return { action: 'Asked one AI', project: short(body.project), detail: short(body.model) }
   if (path === '/api/skills') return { action: 'Save skill', detail: short(body.id) }
   if ((x = m(/^\/api\/skills\/([^/]+)\/remove$/))) return { action: 'Delete skill', detail: dec(x[1]) }
   if (path === '/api/agent-templates/draft') return null // only a draft, nothing saved

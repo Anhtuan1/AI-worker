@@ -19,6 +19,7 @@ export const DEFAULT_MODELS: Record<ProviderName, string> = {
   deepseek: 'deepseek-chat',
   xai: 'grok-4.7',
   'grok-cli': 'grok-cli/grok-4.7',
+  'codex-cli': 'codex-cli/gpt-6-luna',
 }
 
 /** Data dir. Override with AI_WORKER_HOME. HOME is unset in Windows shells, so fall back to os.homedir(). */
