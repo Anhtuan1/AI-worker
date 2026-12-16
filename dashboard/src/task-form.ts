@@ -162,7 +162,7 @@ export class TaskForm {
         q.kind === 'deploy' && !q.approved && (q.status === 'waiting' || q.status === 'queued') ? `<button type="button" class="wb-btn primary sm" data-approve="${q.id}">✓ Approve deploy</button>` : '',
         q.status === 'queued' || q.status === 'waiting' ? `<button type="button" class="wb-btn sm" data-cancel="${q.id}">Cancel</button>` : '',
         q.status === 'running' && q.kind === 'task' ? `<button type="button" class="wb-btn sm" data-cancel="${q.id}">Stop</button>` : '',
-        ['failed', 'cancelled', 'skipped'].includes(q.status) ? `<button type="button" class="wb-btn sm" data-retry="${q.id}">↻ Run again</button>` : '',
+        ['failed', 'cancelled', 'skipped'].includes(q.status) || (q.status === 'done' && q.verdict === 'rejected') ? `<button type="button" class="wb-btn sm" data-retry="${q.id}">↻ Run again</button>` : '',
       ].join('') + order
       const st = QSTATE[q.status]
       return `<div class="q-row ${q.kind}"><span class="wb-badge ${st[1]}">${st[0]}${q.kind === 'deploy' && q.approved && q.status === 'queued' ? ' · approved' : ''}</span>

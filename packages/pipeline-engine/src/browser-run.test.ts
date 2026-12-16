@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'fs'
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { spawnSync } from 'child_process'
@@ -9,7 +9,7 @@ import type { AgentConfig } from '@ai-worker/shared'
 import { PipelineEngine } from './engine.js'
 import { browserPassed, ensureBrowserVerdict } from './trade-run.js'
 import { refuseReason, shellPolicy } from './shell.js'
-import { parseScenario, runScenario, contained } from '../../../trades/software/tools/browser-run.mjs'
+import { parseScenario, runScenario, contained, launchEnv, launchFailureDetail, launchUrls } from '../../../trades/software/tools/browser-run.mjs'
 
 const script = fileURLToPath(new URL('../../../trades/software/tools/browser-run.mjs', import.meta.url))
 
@@ -29,6 +29,15 @@ const transcript = (body: string) => `<!-- shell --> command results (turn 1)\n\
 describe('browser scenario rules', () => {
   let dir: string
   afterEach(() => dir && rmSync(dir, { recursive: true, force: true }))
+
+  it('accepts action as the step name older scenarios used', () => {
+    const parsed = parseScenario(JSON.stringify({
+      name: 'prefs',
+      baseUrl: 'http://127.0.0.1:8081',
+      steps: [{ action: 'goto', path: '/' }, { action: 'screenshot', name: 'home' }],
+    }), '/tmp')
+    expect(parsed.steps.map((step) => step.do)).toEqual(['goto', 'screenshot'])
+  })
 
   it('parses a local scenario and refuses passwords, payment clicks, and outside hosts', () => {
     dir = mkdtempSync(join(tmpdir(), 'browser-parse-'))
@@ -246,6 +255,45 @@ describe('browser simulator', () => {
     expect(r.stdout).toMatch(/selfGraded: yes/)
     expect(r.stdout).toMatch(/RESULT: FAIL/)
     expect(existsSync(join(dir, 'reports', 'README.md'))).toBe(true)
+  })
+
+  it('quotes the dependency error instead of the end of the pnpm stack', () => {
+    const stack = [
+      '[ERR_PNPM_IGNORED_BUILDS] Ignored build scripts: esbuild@0.28.2',
+      'Command failed with exit code 1: pnpm install',
+      ...Array.from({ length: 12 }, (_, i) => `    at frame${i} (file:///pnpm.mjs:${i}:1)`),
+    ].join('\n')
+    const detail = launchFailureDetail(stack)
+    expect(detail).toContain('ERR_PNPM_IGNORED_BUILDS')
+    expect(detail).toContain('Command failed with exit code 1')
+    expect(detail).not.toContain('frame11')
+    expect(launchUrls(18080, ['http://localhost:8081', 'http://127.0.0.1:18080'], new Set([8081]))).toEqual([
+      'http://127.0.0.1:18080/',
+    ])
+  })
+
+  it('starts a pnpm script without letting pnpm reinstall first', () => {
+    dir = mkdtempSync(join(tmpdir(), 'browser-pnpm-'))
+    writeFileSync(join(dir, 'pnpm'), '#!/bin/sh\necho "VERIFY:$pnpm_config_verify_deps_before_run"\nexit 1\n')
+    chmodSync(join(dir, 'pnpm'), 0o755)
+    writeFileSync(join(dir, 'app.scenario.json'), JSON.stringify({
+      name: 'pnpm-env',
+      launch: { cmd: 'pnpm', args: ['run', 'web'] },
+      steps: [{ do: 'goto', path: '/' }],
+    }))
+    const r = spawnSync(process.execPath, [script, 'run', 'app.scenario.json', 'shots'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+    })
+    expect(r.stdout).toContain('VERIFY:false')
+    expect(r.stdout).toMatch(/app exited 1/)
+    expect(r.stdout).toMatch(/RESULT: FAIL/)
+    const previous = process.env.pnpm_config_verify_deps_before_run
+    process.env.pnpm_config_verify_deps_before_run = 'install'
+    expect(launchEnv(9, 'pnpm').pnpm_config_verify_deps_before_run).toBe('false')
+    if (previous == null) delete process.env.pnpm_config_verify_deps_before_run
+    else process.env.pnpm_config_verify_deps_before_run = previous
   })
 
   it('launches a local app, fuzzes inputs, and writes the report folder', () => {

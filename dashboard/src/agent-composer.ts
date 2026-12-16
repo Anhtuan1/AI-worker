@@ -25,11 +25,16 @@ export class AgentComposer {
   private trade = ''
   private busy = false
   private msg = ''
+  /** -1 is the text being typed. 0..n-1 walks earlier requests. */
+  private recall = -1
+  private draft = ''
 
   constructor(private el: HTMLElement, private onSent: (project: string, started: boolean) => void, private onOpen: (item: QueueItem) => void) {
     el.addEventListener('keydown', (e) => {
       const t = e.target as HTMLElement
-      if (t.id === 'ac-text' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void this.send() }
+      if (t.id !== 'ac-text') return
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void this.send(); return }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') this.recallRequest(e, t as HTMLTextAreaElement)
     })
     el.addEventListener('click', (e) => {
       const t = e.target as HTMLElement
@@ -40,13 +45,17 @@ export class AgentComposer {
     })
     el.addEventListener('change', (e) => {
       const t = e.target as HTMLSelectElement
-      if (t.id === 'ac-project') { this.project = t.value; this.render(true) }
+      if (t.id === 'ac-project') { this.project = t.value; this.recall = -1; this.draft = ''; this.render(true) }
       if (t.id === 'ac-who') { this.who = t.value; this.render(true) }
       if (t.id === 'ac-trade') this.trade = t.value
     })
     el.addEventListener('input', (e) => {
       const t = e.target as HTMLTextAreaElement
-      if (t.id === 'ac-text') { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 220)}px` }
+      if (t.id !== 'ac-text') return
+      this.recall = -1
+      this.draft = t.value
+      t.style.height = 'auto'
+      t.style.height = `${Math.min(t.scrollHeight, 220)}px`
     })
     void this.loadProviders()
   }
@@ -91,7 +100,7 @@ export class AgentComposer {
       ...asks.map((t) => ({ at: t.at, html: this.askHtml(t) })),
     ].sort((a, b) => a.at - b.at).slice(-8)
     if (!feed.length) {
-      return `<div class="ac-empty"><b>Ask your AI team</b><span>Describe what you want built or fixed. The team plans, does the work and a reviewer checks it. Or pick one AI under Who answers — that AI replies here and does not run the team. Press Enter to send, Shift+Enter for a new line.</span></div>`
+      return `<div class="ac-empty"><b>Ask your AI team</b><span>Describe what you want built or fixed. The team plans, does the work and a reviewer checks it. Or pick one AI under Who answers — that AI replies here and does not run the team. Press Enter to send, Shift+Enter for a new line. Up and Down bring back an earlier request.</span></div>`
     }
     return feed.map((x) => x.html).join('')
   }
@@ -135,6 +144,9 @@ export class AgentComposer {
     const task = box?.value.trim() ?? ''
     const p = this.p
     if (!task || !p) return
+    this.remember(p.name, task)
+    this.recall = -1
+    this.draft = ''
     if (this.who) { await this.askOne(p.name, this.who, task, box); return }
     const trade = this.el.querySelector<HTMLSelectElement>('#ac-trade')?.value || this.trade || p.defaultTrade
     try {
@@ -168,5 +180,73 @@ export class AgentComposer {
       this.busy = false
       this.render(true)
     }
+  }
+
+  /** Earlier requests for this project, oldest first. The queue and this browser both contribute. */
+  private history(): string[] {
+    const saved = this.readSaved(this.project)
+    const timed = [
+      ...this.queue.filter((q) => q.project === this.project && q.kind === 'task' && (q.task ?? '').trim()).map((q) => ({ at: q.createdAt, text: q.task!.trim() })),
+      ...this.turns.filter((t) => t.project === this.project && t.prompt.trim()).map((t) => ({ at: t.at, text: t.prompt.trim() })),
+    ].sort((a, b) => a.at - b.at).map((row) => row.text)
+    const out: string[] = []
+    for (const text of [...saved, ...timed]) {
+      const clean = text.trim()
+      if (!clean) continue
+      const at = out.indexOf(clean)
+      if (at >= 0) out.splice(at, 1)
+      out.push(clean)
+    }
+    return out.slice(-50)
+  }
+
+  private readSaved(project: string | null): string[] {
+    if (!project) return []
+    try {
+      const raw = JSON.parse(localStorage.getItem(this.histKey(project)) ?? '[]') as unknown
+      return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) : []
+    } catch { return [] }
+  }
+
+  private histKey(project: string): string { return `aiw.askHist.${project}` }
+
+  private remember(project: string, text: string): void {
+    const clean = text.trim().slice(0, 8000)
+    if (!clean) return
+    const list = this.readSaved(project)
+    if (list[list.length - 1] !== clean) list.push(clean)
+    try { localStorage.setItem(this.histKey(project), JSON.stringify(list.slice(-50))) } catch { /* a full disk still sends the request */ }
+  }
+
+  /** Up and Down walk earlier requests when the caret is on the first or last line. */
+  private recallRequest(e: KeyboardEvent, box: HTMLTextAreaElement): void {
+    if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
+    if (box.selectionStart !== box.selectionEnd) return
+    const hist = this.history()
+    if (!hist.length) return
+    const before = box.value.slice(0, box.selectionStart)
+    const after = box.value.slice(box.selectionEnd)
+    if (e.key === 'ArrowUp') {
+      if (before.includes('\n')) return
+      e.preventDefault()
+      if (this.recall < 0) { this.draft = box.value; this.recall = hist.length - 1 }
+      else if (this.recall > 0) this.recall--
+      this.fill(box, hist[this.recall])
+      return
+    }
+    if (this.recall < 0) return
+    if (after.includes('\n') && box.selectionStart !== 0) return
+    e.preventDefault()
+    this.recall++
+    if (this.recall >= hist.length) { this.recall = -1; this.fill(box, this.draft) }
+    else this.fill(box, hist[this.recall])
+  }
+
+  private fill(box: HTMLTextAreaElement, text: string): void {
+    box.value = text
+    box.style.height = 'auto'
+    box.style.height = `${Math.min(box.scrollHeight, 220)}px`
+    const pos = text.includes('\n') && this.recall >= 0 ? 0 : text.length
+    box.setSelectionRange(pos, pos)
   }
 }

@@ -12,6 +12,8 @@ const AUTHORS = new Set(['planner', 'owner', 'spec', 'product'])
 
 export interface RawStep {
   do: string
+  /** Older scenarios name the step with action. do wins when both are set. */
+  action?: string
   path?: string
   url?: string
   text?: string
@@ -290,14 +292,21 @@ function resolveInside(projectRoot: string, fileDir: string, explicit: string | 
   return null
 }
 
-/** Bind a scenario to the planner's ruler. Throws when the tester grades itself. */
+function withDo(step: RawStep): RawStep {
+  const verb = String(step.do || step.action || '')
+  return verb === step.do ? step : { ...step, do: verb }
+}
+
+/** Bind a scenario to the planner's ruler. Throws when the tester grades itself. A scenario with no acceptance file still runs, and the transcript cannot count it as a pass. */
 export function prepareScenario(input: PrepareInput): Prepared {
   if (input.skip) return { steps: [], checks: [], bugSeen: [], properties: [] }
+  const stepsIn = input.steps.map(withDo)
   const mapFile = resolveInside(input.projectRoot, input.fileDir, input.featureMap, ['features.map.json'])
   const features = mapFile ? loadFeatureMap(mapFile) : []
   const acceptanceFile = resolveInside(input.projectRoot, input.fileDir, input.acceptance, ['acceptance.json'])
   if (!acceptanceFile) {
-    throw new Error('no acceptance file. Pass criteria belong in acceptance.json written by the planner, not in the scenario.')
+    const launch = input.launch ? launchCommand(input.launch, input.projectRoot) : undefined
+    return { steps: stepsIn, checks: [], bugSeen: [], properties: [], launch }
   }
   const acceptance = loadAcceptance(acceptanceFile)
   if (features.length && !input.feature) {
@@ -313,12 +322,12 @@ export function prepareScenario(input: PrepareInput): Prepared {
     }
   }
   const allowed = new Set([...acceptance.mustSee, ...acceptance.mustAbsent, ...acceptance.bugSeen, ...acceptance.properties.map((p) => p.mustSee)])
-  for (const step of input.steps) {
+  for (const step of stepsIn) {
     if ((step.do === 'expect' || step.do === 'absent') && step.text && !allowed.has(step.text)) {
       throw new Error(`scenario added a pass line the acceptance file does not contain: ${JSON.stringify(step.text)}`)
     }
   }
-  const steps = input.steps.map((step) => ({ ...step }))
+  const steps = stepsIn.map((step) => ({ ...step }))
   if (feature) {
     if (!steps.some((step) => step.do === 'goto')) steps.unshift({ do: 'goto', path: feature.entry })
     const at = steps.findIndex((step) => step.do === 'goto') + 1

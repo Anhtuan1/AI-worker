@@ -26,6 +26,18 @@ describe('ui check ruler', () => {
     expect(() => launchCommand({ cmd: 'pnpm', args: ['run', 'dev'], dir: '../outside' }, dir)).toThrow(/relative/)
   })
 
+  it('runs a scenario that names steps with action and has no acceptance file', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ui-action-'))
+    const prepared = prepareScenario({
+      name: 'home', fileDir: dir, projectRoot: dir,
+      launch: { cmd: 'pnpm', args: ['run', 'web'] },
+      steps: [{ do: '', action: 'goto', path: '/' }, { do: '', action: 'screenshot', name: 'home' }],
+    })
+    expect(prepared.acceptance).toBeUndefined()
+    expect(prepared.steps.map((step) => step.do)).toEqual(['goto', 'screenshot'])
+    expect(prepared.launch).toEqual({ cmd: 'pnpm', args: ['run', 'web'] })
+  })
+
   it('eval: the tester cannot supply the pass line', () => {
     dir = mkdtempSync(join(tmpdir(), 'ui-ruler-'))
     writeFileSync(join(dir, 'acceptance.json'), JSON.stringify({

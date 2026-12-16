@@ -3,6 +3,7 @@ import { api, apiBase, esc, runBadge, type RunDetail, type RunInfo } from './api
 import { markdown, diffLines } from './markdown.js'
 import { openCompare } from './diff.js'
 import { host } from './ext.js'
+import { stepAgent } from './step-agent.js'
 
 const FILE_STATE = { new: 'new', changed: 'changed', same: 'in project', locked: 'stays in run' }
 const fileName = (path: string) => { const i = path.lastIndexOf('/'); return i < 0 ? path : path.slice(i + 1) }
@@ -105,6 +106,7 @@ export class Results {
         <span class="rs-meta">${esc(r.project)} · ${esc(r.trade)}${mins}</span>
         <div class="rs-checks">${r.checks.map((c) => `<span class="wb-badge ${c.status === 'pass' ? 'ok' : c.status === 'fail' ? 'bad' : 'warn'}" title="${esc(c.detail)}">${c.status === 'pass' ? '✓' : c.status === 'fail' ? '✗' : '?'} ${esc(c.id)}</span>`).join('')}</div>
         ${r.status !== 'running' && open.length ? `<button class="wb-btn" data-apply>⇩ Apply ${open.length} files to the project</button>` : ''}
+        ${r.status !== 'running' && r.trade !== 'deploy' ? `<button class="wb-btn" data-rerun="team" title="Queue this same request again">↻ Run again</button>` : ''}
         ${r.status !== 'running' && r.trade !== 'deploy' ? `<button class="wb-btn" data-followup title="Give a follow-up task based on this result">↪ Follow up</button>` : ''}
         ${r.status === 'done' && r.trade !== 'deploy' && r.verdict === 'approved' && this.canDeploy(r.project) && r.files.some((f) => f.deployable) ? `<button class="wb-btn primary" data-deploy>⬆ Deploy</button>` : ''}
       </div>
@@ -145,7 +147,14 @@ export class Results {
       f = await api(`/api/runs/${encodeURIComponent(r.project)}/${encodeURIComponent(r.id)}/file?path=${encodeURIComponent(view)}`)
     } catch (e) { el().textContent = (e as Error).message; return }
     if (view !== this.view || r.id !== this.run?.id) return
-    if (view.startsWith('steps/')) { el().innerHTML = `<div class="md">${markdown(f.content)}</div>`; return }
+    if (view.startsWith('steps/')) {
+      const agent = stepAgent(view.slice('steps/'.length))
+      const again = agent && r.status !== 'running' && r.trade !== 'deploy'
+        ? `<p class="rs-stepbar"><button type="button" class="wb-btn sm" data-rerun="step" data-agent="${esc(agent)}">↻ Run this step again</button></p>`
+        : ''
+      el().innerHTML = `${again}<div class="md">${markdown(f.content)}</div>`
+      return
+    }
 
     const isHtml = /\.html?$/i.test(view), isMd = /\.md$/i.test(view)
     const modes: Array<[Mode, string]> = []
@@ -199,6 +208,21 @@ export class Results {
     if (t.closest('[data-apply]')) void this.apply()
     if (t.closest('[data-deploy]')) void this.deploy()
     if (t.closest('[data-followup]') && this.run) this.followUp(this.run)
+    const again = t.closest<HTMLElement>('[data-rerun]')
+    if (again && this.run) void this.rerun(again.dataset.rerun === 'step' ? again.dataset.agent : undefined)
+  }
+
+  /** Queue the same request. With an agent id, that step runs and the reviewers after it check. */
+  private async rerun(agent?: string): Promise<void> {
+    const r = this.run!
+    const who = agent
+      ? `the ${agent} step again? Reviewers after that step still check the work.`
+      : 'the whole team again with the same request?'
+    if (!confirm(`Queue ${who}`)) return
+    try {
+      await api('/api/runs', { project: r.project, trade: r.trade, task: r.task, ...(agent ? { agent } : {}) })
+      alert('Queued. It runs when this project is free. The queue is on the New task tab.')
+    } catch (e) { alert((e as Error).message) }
   }
 
   private async deploy(): Promise<void> {

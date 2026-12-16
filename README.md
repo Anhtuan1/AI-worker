@@ -6,7 +6,7 @@
 
 ## What is AI-Worker?
 
-AI-Worker runs a company of AI agents from a browser workbench (and from the CLI). You add a project, the AI reads it, and a team of agents does the work: plan, build, review, and report. Each agent can use a different model — Claude CLI, Grok CLI, Codex CLI, Grok (xAI), DeepSeek, Anthropic, OpenAI, Gemini, an AI proxy, or Ollama. Agents talk to GitHub, Jira, Figma and Slack through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), and they can ask you a question without stopping the rest of the run.
+AI-Worker runs a company of AI agents from a browser workbench (and from the CLI). You add a project, the AI reads it, and a team of agents does the work: plan, build, review, and, for software, check the interface in a browser. Each agent can use a different model — Claude CLI, Grok CLI, Codex CLI, Grok (xAI), DeepSeek, Anthropic, OpenAI, Gemini, an AI proxy, or Ollama. Agents talk to GitHub, Jira, Figma and Slack through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), and they can ask you a question without stopping the rest of the run.
 
 ## Architecture
 
@@ -97,6 +97,8 @@ node packages/cli/dist/index.js ui --open                 # http://localhost:400
 
 The window is a workbench: a title bar, an activity bar, a side bar, editor tabs, a bottom panel, and an agent panel on the right. Project views open as tabs. The URL keeps your place: `#/p/<project>/<tab>`.
 
+![Workbench](docs/images/dashboard-preview.svg)
+
 ### Where to sign in and connect
 
 **Settings** (`Ctrl+,`, or the gear at the bottom of the activity bar) is one page, top to bottom:
@@ -114,7 +116,7 @@ The window is a workbench: a title bar, an activity bar, a side bar, editor tabs
 
 On a project's **Team** tab, each agent's **AI** menu lists every provider, including ones that are not signed in yet. **Sign in to an AI** on that tab opens Settings. The new-project wizard uses the same list.
 
-The right-hand **agent panel** has the composer. **Who answers** stays on **The team** (pick a project and a team, type the work, Enter sends it) or names one AI. That AI replies in the panel and does not run the team. Below the composer: approvals, an **Integrations** grid, group notifications, and run history. A name in that grid is green when the API credentials are saved. Click a name to open **Settings → Integrations**.
+The right-hand **agent panel** has the composer. **Who answers** stays on **The team** (pick a project and a team, type the work, Enter sends it) or names one AI. That AI replies in the panel and does not run the team. Up and Down in the box bring back an earlier request for this project. Below the composer: approvals, an **Integrations** grid, group notifications, and run history. A name in that grid is green when the API credentials are saved. Click a name to open **Settings → Integrations**.
 
 Keys and sign-in run only on the computer that runs AI-Worker. A signed-in phone can use the dashboard, but it cannot paste keys or start a CLI login.
 
@@ -148,7 +150,7 @@ The dashboard is organised **per project**.
     Also on this tab: **🤖 AI suggests more agents**, ✨ describe an agent, 📚 add from a template.
   - **✍️ New task**: the task form for this project, with **Give to** (whole team, or one agent).
   - **📺 Live**: the live run, with the detailed log below it.
-  - **📦 Results**: this project's runs only.
+  - **📦 Results**: this project's runs. The summary names each changed file and the folder it belongs to inside the project. Screenshots from a UI check appear here and under `reports/ui`. **↻ Run again** queues the same request for the whole team. Open an agent report and **↻ Run this step again** queues that step; the reviewers after it still check the work. Both buttons are on a run the reviewer rejected. **Apply** copies new and changed files into the project. **⬆ Deploy** and **↪ Follow up** sit beside them. The queue is on **New task**.
   - **💡 Backlog**: PO proposals and your ideas.
   - **⚙️ Project settings**: always-on and AI, auto-apply, rules, advanced workflows, remove project.
 - **Agents learn.** After a task given to one agent, that agent writes its own experience skill, `.ai-worker/skills/exp-<agent>.md`, which covers:
@@ -171,7 +173,7 @@ The dashboard is organised **per project**.
 | Side bar | Explorer: project tree (views, team agents) and open editors. Runs: running / waiting / queued / recent. Loop: per-project always-on switches and "Run one cycle". Library: agents, skills |
 | Editor | Every view opens as a closable tab, with breadcrumbs and quick buttons for the project's views |
 | Panel (bottom) | Terminal (each agent's output), Output (detailed log), Problems (failed or rejected runs), Queue |
-| Agent panel (right) | Composer: pick project and team, type the work, Enter sends it. Then approvals, the Integrations grid (click a name to connect it), group notifications, run history |
+| Agent panel (right) | Composer: project, **Who answers** (the team, or one named AI), and the request. Enter sends it. Up and Down recall an earlier request. Then approvals, the Integrations grid (click a name to connect it), group notifications, run history |
 | Status bar | Connection, current project, running / max, waiting approvals, problems, always-on |
 
 Shortcuts:
@@ -282,7 +284,7 @@ Installed plugins are kept in `~/.ai-worker/plugins/`.
 **∞ Improvement loop** (activity bar, or `#/loop`) shows the always-on cycle — Discover → Propose → Build → Review → Learn → again — with each project's switch, mode, today's runs, recent loop activity and **▶ Run one cycle now**. A project whose folder is AI-Worker itself is marked **self**: add AI-Worker as a project and turn its loop on to let the system keep proposing improvements to itself (propose mode: you approve each one).
 
 Inside a project, the tabs from earlier versions are still available:
-- *Results*: diff, **Apply**, **⬆ Deploy**, **↪ Follow up**.
+- *Results*: where the code changed, screenshots, **↻ Run again**, **↻ Run this step again**, diff, **Apply**, **⬆ Deploy**, **↪ Follow up**.
 - *Workflow & Agent* (under ⚙️ Project settings): workflow library, starter tasks, allowed commands.
 
 ### Always-on
@@ -383,6 +385,8 @@ Without a built dashboard, the CLI still runs the pipeline and serves a placehol
 | `video` | PM → Planner → Coder → Reviewer | Video script production |
 | `full` | All 6 agents | Complete pipeline |
 | `custom` | User-selected | Flexible |
+
+The software **trade** (what `init` creates) is separate from these presets. Its order is PM → Planner → Coder → Reviewer → Tester. The reviewer checks the code. The tester launches the app, runs the scenario, and writes screenshots under `reports/ui/<feature>/latest/`. A rejection goes back to the coder, up to 2 times, then the run stops. Queue it again from Results.
 
 ## Multi-AI Support
 

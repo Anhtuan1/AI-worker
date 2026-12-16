@@ -22,9 +22,12 @@ export interface Lesson {
 const KEEP = 150
 const file = (configDir: string) => join(configDir, 'lessons.json')
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-/** A reviewer once copied an agent's excuse that the runner was missing. That excuse is false: the shell hand was there. */
-const FALSE_RUNNER = /shell hand|browser runner|shell\/browser runner|không được cung cấp như công cụ|not provided as (?:a |an )?(?:current )?(?:execution )?tool|runner is not available|không thể chạy app|không tìm thấy project/i
-export const usableLesson = (text: string) => !FALSE_RUNNER.test(text)
+/**
+ * The model says this turn has no shell, run block, or browser runner.
+ * The shell hand was there. Keep this phrase out of lessons, and use it to ask for a run block.
+ */
+export const RUNNER_EXCUSE = /shell hand|shell runner|browser[- ]run(?:ner)?|không được cung cấp|không có công cụ|không có giao diện|không khả dụng|not provided as (?:a |an )?(?:current )?(?:execution )?tool|runner is not available|không thể chạy|chưa thể chạy|không tìm thấy project|no [`']?run[`']? tool|(?:cannot|can't) run/i
+export const usableLesson = (text: string) => !RUNNER_EXCUSE.test(text)
 
 export function readLessons(configDir: string): Lesson[] {
   try { return JSON.parse(readFileSync(file(configDir), 'utf8')) as Lesson[] } catch { return [] }

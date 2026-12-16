@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { RUNNER_EXCUSE } from './lessons.js'
 import { extractRuns } from './shell.js'
 import type { CheckResult, TradePack } from '@ai-worker/shared'
 import { extractFiles, writeArtifacts, runChecks, formatChecks } from '@ai-worker/agent-runtime'
@@ -23,12 +24,28 @@ export interface StepRecord {
 export interface ShellBrief { cwd: string; allow: string[]; deliverables: string; output: string; layout?: string }
 
 /** A model that says the runner is missing, or a browser checker that never wrote a command. */
-const FALSE_RUNNER = /shell hand|browser runner|shell\/browser runner|không được cung cấp như công cụ|not provided as (?:a |an )?(?:current )?(?:execution )?tool|runner is not available|không thể chạy app|không tìm thấy project/i
-
 export function needsShellNudge(output: string, hands: string[] | undefined): boolean {
   if (extractRuns(output).length) return false
   if (hands?.includes('browser')) return true
-  return !!hands?.includes('shell') && FALSE_RUNNER.test(output)
+  return !!hands?.includes('shell') && RUNNER_EXCUSE.test(output)
+}
+
+/** The latest reply claims the runner is missing and still has no run block. */
+export function claimsRunnerMissing(output: string): boolean {
+  return !extractRuns(output).length && RUNNER_EXCUSE.test(output)
+}
+
+const SCENARIO_PATH = /^[A-Za-z0-9_@][A-Za-z0-9_@./-]*\.scenario\.json$/
+
+/** Scenario files printed by browser-run find. Skips absolute paths and "..". */
+export function scenarioPaths(text: string): string[] {
+  const out: string[] = []
+  for (const line of text.split('\n')) {
+    const t = line.trim()
+    if (!SCENARIO_PATH.test(t) || t.split('/').includes('..')) continue
+    if (!out.includes(t)) out.push(t)
+  }
+  return out.slice(0, 3)
 }
 
 /** What is actually in the project folder, so a missing root package.json is not read as a missing project. */
@@ -66,7 +83,7 @@ export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent
   if (shell) parts.push([
     '# Shell hand',
     `You can run commands in ${shell.cwd}. Your own CLI tools are off on purpose. A \`\`\`run block is the shell, and it is available in this turn. Do not report that the runner is missing.`,
-    'Put commands in a ```run block, one command per line. You will see the output and can continue.',
+    'Put commands in a ```run block, one command per line. You will see the output and can continue. Write the commands first. The report comes after that output.',
     `Only commands matching these patterns run: ${shell.allow.map((a) => `\`${a}\``).join(', ')}.`,
     'No pipes, redirects, ; & $ or %VAR%. {deliverables} is replaced by the folder your ```file: blocks are saved in.',
     shell.layout ?? '',

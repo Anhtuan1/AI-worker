@@ -7,9 +7,9 @@ import { RulesEngine } from './rules-engine.js'
 import { addLessons, extractLessons, lessonsFor } from './lessons.js'
 import { basename, join } from 'path'
 import { mkdirSync, writeFileSync } from 'fs'
-import { ArtifactSet, composeInput, ensureBrowserVerdict, needsShellNudge, projectLayout, rejected, saveStep, writeSummary, type StepRecord } from './trade-run.js'
+import { ArtifactSet, claimsRunnerMissing, composeInput, ensureBrowserVerdict, needsShellNudge, projectLayout, rejected, saveStep, scenarioPaths, writeSummary, type StepRecord } from './trade-run.js'
 import { ensureMachineVerdict, inspectDelivered } from './test-run.js'
-import { extractRuns, formatResults, runCommand, shellPolicy, type ShellPolicy } from './shell.js'
+import { extractRuns, formatResults, refuseReason, runCommand, shellPolicy, type CommandResult, type ShellPolicy } from './shell.js'
 
 export interface TradeRunOptions {
   pack: TradePack
@@ -143,22 +143,44 @@ export class PipelineEngine extends EventEmitter {
       const input = composeInput(task, seen, agent, checks, feedback, shell && { deliverables: vars.deliverables, output: vars.output, cwd: shell.cwd, allow: own ?? pack.shell!.allow, layout: projectLayout(shell.cwd) }, rules, agent.config.receivesChecks ? [] : lessonsFor(configDir, pack.id, agent.config.id))
       let output = await this.runWithRetry(agent, input)
       const files = artifacts.add(output)
-      // A CLI model often sees its own tools turned off and stops. One reminder, then the normal command loop.
+      // A browser agent that never writes a command still gets the runner. Other agents
+      // are asked once. A shell-only excuse does not launch the UI scenarios.
+      const findCmd = 'node {pack}/tools/browser-run.mjs find'
+      const browser = agent.config.hands?.includes('browser')
       if (shell && needsShellNudge(output, agent.config.hands)) {
-        const remind = [
-          'The shell hand is available. Your own CLI tools are off on purpose; that is not a missing runner.',
-          'Commands run only from a ```run block, one command per line.',
-          `The project folder is ${shell.cwd}. A missing package.json or .git there does not mean the project is missing. Look in the subfolders.`,
-          'Do not report that the runner is unavailable. Write the ```run block now.',
-          agent.config.hands?.includes('browser') ? 'A browser check starts with `node {pack}/tools/browser-run.mjs find`.' : '',
-        ].filter(Boolean).join('\n')
-        const next = await this.runWithRetry(agent, `${input}\n\n# Your turns so far\n${output}\n\n# Continue\n${remind}`)
-        files.push(...artifacts.add(next))
-        output += `\n\n${TRANSCRIPT_MARK} shell reminder\n${next}`
+        if (browser && refuseReason(findCmd, shell) == null) {
+          output += `\n\n${TRANSCRIPT_MARK} shell reminder\n\`\`\`run\n${findCmd}\n\`\`\`\n`
+        } else {
+          const remind = [
+            'The shell hand is available. Your own CLI tools are off on purpose; that is not a missing runner.',
+            'Commands run only from a ```run block, one command per line.',
+            `The project folder is ${shell.cwd}. A missing package.json or .git there does not mean the project is missing. Look in the subfolders.`,
+            'Read with `node {pack}/tools/peek.mjs tree <folder>`, `read <file>`, or `grep "text" <file>`. Paths are relative. peek has no find command.',
+            'Do not report that the runner is unavailable. Write the ```run block now.',
+            agent.config.hands?.includes('browser') ? 'A browser check starts with `node {pack}/tools/browser-run.mjs find`, then `node {pack}/tools/browser-run.mjs run <scenario.json> {output}/browser`.' : '',
+          ].filter(Boolean).join('\n')
+          const next = await this.runWithRetry(agent, `${input}\n\n# Your turns so far\n${output}\n\n# Continue\n${remind}`)
+          files.push(...artifacts.add(next))
+          output += `\n\n${TRANSCRIPT_MARK} shell reminder\n${next}`
+        }
       }
       // Shell hand: run the agent's commands, show it the results, let it continue
+      let excused = false
       for (let turn = 1; shell && turn <= shell.maxTurns; turn++) {
-        const cmds = extractRuns(output.split(TRANSCRIPT_MARK).pop()!)
+        const tail = () => output.split(TRANSCRIPT_MARK).pop()!
+        let cmds = extractRuns(tail())
+        if (!cmds.length && !excused && claimsRunnerMissing(tail())) {
+          excused = true
+          const again = [
+            'The command runner is this conversation. A ```run block is the tool. It is available.',
+            'Do not say that run, shell, or browser-run is missing. Write the next ```run block now.',
+            agent.config.hands?.includes('browser') ? 'If find already listed a scenario, run it: `node {pack}/tools/browser-run.mjs run <scenario.json> {output}/browser`.' : '',
+          ].filter(Boolean).join('\n')
+          const nudged = await this.runWithRetry(agent, `${input}\n\n# Your turns so far\n${output}\n\n# Continue\n${again}`)
+          files.push(...artifacts.add(nudged))
+          output += `\n\n${TRANSCRIPT_MARK} shell reminder\n${nudged}`
+          cmds = extractRuns(tail())
+        }
         if (!cmds.length) break
         const results = []
         for (const cmd of cmds) {
@@ -168,12 +190,34 @@ export class PipelineEngine extends EventEmitter {
           this.emitLog(agent.config.id, r.refused ? `refused: ${r.refused}` : `exit ${r.code}`)
           results.push(r)
         }
-        const shown = formatResults(results)
+        const shownParts = [formatResults(results)]
+        const found = results.some((r) => r.cmd === findCmd && !r.refused && r.code === 0)
+        const alreadyRan = results.some((r) => r.cmd.includes('browser-run.mjs run'))
+        let ranScenario = false
+        if (found && !alreadyRan) {
+          const more: CommandResult[] = []
+          for (const path of scenarioPaths(shownParts[0])) {
+            const cmd = `node {pack}/tools/browser-run.mjs run ${path} {output}/browser`
+            if (refuseReason(cmd, shell)) continue
+            await this.waitIfPaused()
+            this.emitLog(agent.config.id, `$ ${cmd}`)
+            const r = await runCommand(cmd, shell, vars)
+            this.emitLog(agent.config.id, r.refused ? `refused: ${r.refused}` : `exit ${r.code}`)
+            more.push(r)
+          }
+          if (more.length) {
+            shownParts.push(formatResults(more))
+            ranScenario = true
+          }
+        }
+        const shown = shownParts.join('\n\n')
         const last = turn === shell.maxTurns
         output += `\n\n${TRANSCRIPT_MARK} command results (turn ${turn})\n\`\`\`text\n${shown}\n\`\`\`\n`
+        // The scenario result is already graded. Another model turn only repeats it.
+        if (ranScenario) break
         const cont = last
           ? 'This is your last turn: no more commands will run. Give your final report now.'
-          : 'Run more commands in a ```run block if you need to, or give your final report without a run block.'
+          : 'The output above is the runner. It already ran. Do not say run, shell, or browser-run is missing. Run the next command in a ```run block, or give your final report without a run block.'
         const next = await this.runWithRetry(agent, `${input}\n\n# Your turns so far, with command results\n${output}\n\n# Continue\n${cont}`)
         files.push(...artifacts.add(next))
         output += `\n\n${TRANSCRIPT_MARK} turn ${turn + 1}\n${next}`

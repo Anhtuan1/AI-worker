@@ -96,7 +96,7 @@ function guardTarget(target, verb) {
 
 function normalizeStep(step, index) {
   if (!step || typeof step !== 'object') throw new Error(`step ${index + 1} is not an object`)
-  const verb = String(step.do || '')
+  const verb = String(step.do || step.action || '')
   const known = ['goto', 'click', 'fill', 'expect', 'absent', 'screenshot']
   if (!known.includes(verb)) throw new Error(`step ${index + 1}: unknown do "${verb}"`)
   const out = { do: verb, name: step.name ? String(step.name).slice(0, 40) : '' }
@@ -531,27 +531,56 @@ function freePort() {
   })
 }
 
-async function waitForHttp(url) {
-  const deadline = Date.now() + 15000
-  let last = 'not up'
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url, { redirect: 'manual' })
-      if (res.status < 500) return
-      last = `status ${res.status}`
-    } catch (e) { last = e.message }
-    await new Promise((r) => setTimeout(r, 200))
+/** pnpm 11 installs before every script. A failing postinstall then exits before the app listens. */
+export function launchEnv(port, cmd) {
+  const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', BROWSER: 'none', EXPO_NO_TELEMETRY: '1' }
+  if (cmd === 'pnpm') env.pnpm_config_verify_deps_before_run = 'false'
+  return env
+}
+
+/** Prefer the port this launch picked. A dev server that was already up stays out of the list. */
+export function launchUrls(port, printed, busyPorts) {
+  const urls = [`http://127.0.0.1:${port}/`]
+  for (const raw of printed) {
+    const url = String(raw).replace(/localhost/gi, '127.0.0.1').replace(/\[::1\]/gi, '127.0.0.1').replace(/\/$/, '') + '/'
+    if (!urls.includes(url)) urls.push(url)
   }
-  throw new Error(`app did not answer at ${url} (${last})`)
+  return urls.filter((url) => {
+    const match = url.match(/:(\d+)\//)
+    const n = match ? Number(match[1]) : 0
+    return n === Number(port) || !busyPorts.has(n)
+  })
+}
+
+/** Keep the dependency error, not the tail of a pnpm stack trace. */
+export function launchFailureDetail(log) {
+  const lines = String(log || '').replace(/\x1b\[[0-9;]*m/g, '').split('\n').map((line) => line.trim()).filter(Boolean)
+  const useful = lines.filter((line) => /ERR_|ERROR\]|error:|failed|Failed to|ELIFECYCLE/i.test(line) && !/DeprecationWarning|trace-deprecation/.test(line))
+  const body = (useful.length ? useful.slice(-6) : lines.slice(-4)).join(' ')
+  return body.slice(-500) || 'no output'
+}
+
+function portUp(port) {
+  return fetch(`http://127.0.0.1:${port}/`, { redirect: 'manual' }).then((res) => res.status < 500).catch(() => false)
 }
 
 function startLaunch(scenario, cwd) {
-  return freePort().then((port) => {
+  return freePort().then(async (port) => {
+    const busy = new Set()
+    if (port !== 8081 && await portUp(8081)) busy.add(8081)
+    return new Promise((resolve, reject) => {
+    let log = ''
     const child = spawn(scenario.launchSpec.cmd, scenario.launchSpec.args, {
       cwd: scenario.launchSpec.cwd || cwd,
-      env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' },
-      stdio: 'ignore',
+      env: launchEnv(port, scenario.launchSpec.cmd),
+      stdio: ['ignore', 'pipe', 'pipe'],
     })
+    const add = (buf) => {
+      log += buf.toString('utf8')
+      if (log.length > 8000) log = log.slice(-8000)
+    }
+    child.stdout.on('data', add)
+    child.stderr.on('data', add)
     const killChild = () => { try { child.kill('SIGTERM') } catch { /* already gone */ } }
     const onStop = () => { killChild(); process.exit(1) }
     process.once('SIGTERM', onStop)
@@ -561,12 +590,34 @@ function startLaunch(scenario, cwd) {
       process.off('SIGINT', onStop)
       killChild()
     }
-    const base = `http://127.0.0.1:${port}`
-    return waitForHttp(`${base}/`).then(() => ({
-      base,
-      launched: `${scenario.launchSpec.cmd} ${scenario.launchSpec.args.join(' ')}`,
-      kill,
-    }), (err) => { kill(); throw err })
+    const launched = `${scenario.launchSpec.cmd} ${scenario.launchSpec.args.join(' ')}`
+    const deadline = Date.now() + 60000
+    const tick = async () => {
+      if (child.exitCode != null) {
+        kill()
+        reject(new Error(`app exited ${child.exitCode} before it answered. ${launchFailureDetail(log)}`))
+        return
+      }
+      const printed = log.match(/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d+/gi) ?? []
+      const urls = launchUrls(port, printed, busy)
+      for (const url of urls) {
+        try {
+          const res = await fetch(url, { redirect: 'manual' })
+          if (res.status < 500) {
+            resolve({ base: url.replace(/\/$/, ''), launched, kill })
+            return
+          }
+        } catch { /* not listening yet */ }
+      }
+      if (Date.now() > deadline) {
+        kill()
+        reject(new Error(`app did not answer within 60s. ${launchFailureDetail(log)}`))
+        return
+      }
+      setTimeout(tick, 400)
+    }
+    tick()
+    })
   })
 }
 
@@ -719,7 +770,7 @@ async function main() {
     parsed.bugSeen = prepared.bugSeen
     parsed.properties = prepared.properties
     parsed.featureId = prepared.featureId
-    parsed.acceptance = prepared.acceptanceRel
+    parsed.acceptance = prepared.acceptanceRel || '(missing)'
     parsed.authoredBy = prepared.acceptance?.authoredBy
     parsed.ruler = prepared.rulerHash
     parsed.launchSpec = prepared.launch
