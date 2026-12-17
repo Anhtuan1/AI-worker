@@ -120,6 +120,21 @@ describe('PipelineEngine.startTrade', () => {
     expect(writer2.inputs[2]).toContain('The opening sentence is too vague to publish.')
     expect(writer2.inputs[2]).toContain('Keep every earlier reason.')
   })
+
+  it('stops on a usage limit instead of calling the model again', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'trade-run-'))
+    let calls = 0
+    const writer = new ScriptedAgent({ id: 'writer' }, ['```file:posts/a.md\nhi\n```'])
+    writer.run = async () => {
+      calls++
+      throw new Error("claude CLI: You've hit your limit · resets 7:30pm (Asia/Saigon)")
+    }
+    await expect(new PipelineEngine().startTrade({
+      pack: getTradePack('content'), task: 't', models: { reasoning: 'x', fast: 'x' },
+      configDir: join(dir, 'cfg'), outputRoot: dir, agents: [writer],
+    })).rejects.toThrow(/hit your limit/)
+    expect(calls).toBe(1)
+  })
 })
 
 describe('PipelineEngine.startTrade failure', () => {

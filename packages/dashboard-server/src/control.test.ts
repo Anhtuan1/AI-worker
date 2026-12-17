@@ -15,6 +15,7 @@ describe('dashboard control API', () => {
   let asked: unknown[]
   let pending: Array<(verdict: string, out?: string, notes?: string[]) => void>
   const finishRun = (verdict: string, out?: string, notes?: string[]) => pending.shift()!(verdict, out, notes)
+  const failRun = (message: string) => pending.shift()!('__fail__', message)
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'ai-worker-ctl-'))
@@ -43,7 +44,11 @@ describe('dashboard control API', () => {
         start: (r) => {
           started.push(r)
           busy = true
-          return new Promise((done) => pending.push((verdict, out = runDir, notes) => { busy = pending.length > 0; done({ outputDir: out, verdict, ...(notes ? { rejectionNotes: notes } : {}) }) }))
+          return new Promise((done, reject) => pending.push((verdict, out = runDir, notes) => {
+            busy = pending.length > 0
+            if (verdict === '__fail__') { reject(new Error(out)); return }
+            done({ outputDir: out, verdict, ...(notes ? { rejectionNotes: notes } : {}) })
+          }))
         },
         askDirect: async (project: string, prompt: string, model: string, history?: unknown) => {
           asked.push({ project, prompt, model, history })
@@ -396,6 +401,22 @@ describe('dashboard control API', () => {
     expect(new Date(limitResetAt("claude CLI: You've hit your 5-hour limit · resets 6:10am (Etc/GMT-7) (HTTP 429)", now)!).toISOString()).toBe('2026-12-11T23:11:00.000Z')
     expect(limitResetAt('fetch failed', now)).toBeUndefined()
     expect(limitResetAt('HTTP 429 Too Many Requests', now)).toBe(now + 30 * 60_000)
+    const saigon = Date.UTC(2026, 11, 17, 9, 54)
+    expect(new Date(limitResetAt("claude CLI: You've hit your limit · resets 7:30pm (Asia/Saigon)", saigon)!).toISOString()).toBe('2026-12-17T12:31:00.000Z')
+  })
+
+  it('a usage limit parks that task and still starts the next one', async () => {
+    await post('/api/runs', { project: 'site', trade: 'software', task: 'first' })
+    await post('/api/runs', { project: 'site', trade: 'software', task: 'second' })
+    expect(started).toHaveLength(1)
+    failRun('HTTP 429 Too Many Requests')
+    await until(async () => started.length === 2)
+    const q = await queue()
+    expect(q[0]).toMatchObject({ status: 'queued', task: 'first' })
+    expect(q[0].retryAt).toBeGreaterThan(Date.now())
+    expect(q[0].note).toMatch(/usage limit/)
+    expect(q[1]).toMatchObject({ status: 'running', task: 'second' })
+    expect((started as Array<Record<string, unknown>>)[1].task).toBe('second')
   })
   it('a task for one agent carries the agent to the run and shows what it learned', async () => {
     await post('/api/runs', { project: 'site', trade: 'software', task: 'Fix the form', agent: 'coder' })

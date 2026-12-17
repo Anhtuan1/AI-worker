@@ -13,6 +13,7 @@ import { skillsForTask } from './skills-on-demand.js'
 import { ensureMachineVerdict, inspectDelivered } from './test-run.js'
 import { extractRuns, formatResults, refuseReason, runCommand, shellPolicy, type CommandResult, type ShellPolicy } from './shell.js'
 import { mergeNotes } from './redo.js'
+import { isUsageLimit } from './usage-limit.js'
 import { chainPlan, clarifyPrompt, clarifyRequirement, cloneConfig, clampConfig, fallbackPlan, parseClarifiedBrief, parseRoutePlan, routerConfig, routerPrompt, type RoutePlan, type RouteSpawnSpec } from './router.js'
 import { chatText } from './chat.js'
 
@@ -655,6 +656,13 @@ export class PipelineEngine extends EventEmitter {
         this.keepSession(agent)
         return out
       } catch (err) {
+        // A limit error will not succeed if asked again now, and a hung CLI must not keep this run alive.
+        stopModelProcess()
+        const text = err instanceof Error ? err.message : String(err)
+        if (isUsageLimit(text)) {
+          agent.setStatus('error')
+          throw Object.assign(err instanceof Error ? err : new Error(text), { agentId: agent.config.id })
+        }
         if (agent.cliCall?.resumeSessionId && this.session && !(err instanceof AgentSkipped) && !this.stopped) {
           try { this.session.forget(agent.config.id, agent.config.provider) } catch { /* the next attempt starts fresh */ }
         }
@@ -763,6 +771,14 @@ export class PipelineEngine extends EventEmitter {
           outputs[agent.config.id] = lastOutput
           break
         } catch (err) {
+          stopModelProcess()
+          const text = err instanceof Error ? err.message : String(err)
+          if (isUsageLimit(text)) {
+            this.stateManager.setPipelineStatus('error')
+            this.emit('pipelineStatus', { status: 'error' })
+            this.emit('error', { agentId: agent.config.id, error: text })
+            throw err
+          }
           if (this.skipIds.has(agent.config.id)) {
             if (this.paused) this.resume()
             agent.setStatus('skipped')

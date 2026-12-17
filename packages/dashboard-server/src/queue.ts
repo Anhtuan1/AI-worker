@@ -6,7 +6,7 @@ import { spawn } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { basename, dirname, join } from 'path'
 import { randomUUID } from 'crypto'
-import { followUpTask, PipelineEngine } from '@ai-worker/pipeline-engine'
+import { followUpTask, isUsageLimit, PipelineEngine } from '@ai-worker/pipeline-engine'
 import type { PipelineState } from '@ai-worker/shared'
 import type { ControlProject, RunControl } from './control.js'
 import { applyFiles, deliveredFiles, findRun } from './control.js'
@@ -53,6 +53,8 @@ export interface QueueItem {
   note?: string
   /** Times this task was put back because the AI hit its usage limit */
   limitRetries?: number
+  /** Do not start this task before this time. Other tasks still run. */
+  retryAt?: number
 }
 
 export interface DeployConfig { label?: string; command: string; args: string[]; timeoutSec?: number }
@@ -91,8 +93,6 @@ export class RunQueue {
     this.timer.unref()
   }
 
-  /** No AI task starts before this time (the AI's usage limit resets) */
-  cooldownUntil = 0
   private closed = false
   close(): void { this.closed = true; clearInterval(this.timer) }
 
@@ -224,9 +224,11 @@ export class RunQueue {
       // One item per project at a time: the team works on one copy of the files.
       // Items are checked in queue order, so a project's earlier items start first.
       if (this.items.some((x) => x.status === 'running' && x.project === it.project)) continue
-      if (it.kind === 'task' && Date.now() < this.cooldownUntil) continue
+      // This task is waiting out a usage limit. Leave it and start whatever is behind it.
+      if (it.kind === 'task' && it.retryAt && Date.now() < it.retryAt) continue
       it.status = 'running'
       it.startedAt = Date.now()
+      it.retryAt = undefined
       it.note = it.continuous
         ? 'Keeps going until you stop'
         : it.rounds
@@ -266,14 +268,14 @@ export class RunQueue {
     } catch (e) {
       it.tokens = tokensOf(engine)
       const msg = (e as Error).message
-      // The AI ran out of quota: hold AI work until it resets, then run this again (a few times at most)
-      const until = limitResetAt(msg)
+      // The AI ran out of quota. Park this task until the reset. Do not hold the rest of the queue.
+      const until = isUsageLimit(msg) ? limitResetAt(msg) : undefined
       if (until && (it.limitRetries ?? 0) < 3) {
-        this.cooldownUntil = Math.max(this.cooldownUntil, until)
         it.limitRetries = (it.limitRetries ?? 0) + 1
+        it.retryAt = until
         it.status = 'queued'
         it.startedAt = undefined
-        it.note = `AI usage limit reached; retrying at ${new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+        it.note = `AI usage limit reached; this task retries at ${new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
         this.changed()
         return
       }
@@ -413,20 +415,27 @@ export class RunQueue {
  * message gives no time). E.g. "You've hit your 5-hour limit · resets 6:10am (Etc/GMT-7)". Undefined otherwise.
  */
 export function limitResetAt(msg: string, now = Date.now()): number | undefined {
-  if (!/hit your .*limit|usage limit|rate.?limit|quota|HTTP 429|too many requests/i.test(msg)) return undefined
-  const m = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*\(Etc\/GMT([+-]\d{1,2})\))?/i.exec(msg)
+  if (!isUsageLimit(msg)) return undefined
+  const m = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(msg)
   if (!m) return now + 30 * 60_000
   let h = Number(m[1]) % 12
   if (!m[3]) h = Number(m[1]) % 24
   else if (m[3].toLowerCase() === 'pm') h += 12
   const min = Number(m[2] ?? 0)
-  // Etc/GMT-7 means UTC+7 (the sign is reversed); without a zone, the machine's own time
-  const offsetMin = m[4] !== undefined ? -Number(m[4]) * 60 : -new Date(now).getTimezoneOffset()
+  const offsetMin = zoneOffsetMin(msg, now)
   const local = new Date(now + offsetMin * 60_000)
   let at = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), h, min) - offsetMin * 60_000
   if (at <= now) at += 24 * 3600_000
   // A minute of margin
   return at + 60_000
+}
+
+/** Etc/GMT-7 means UTC+7. Asia/Saigon is the zone Claude prints for Vietnam. Otherwise the machine's zone. */
+function zoneOffsetMin(msg: string, now: number): number {
+  const etc = /Etc\/GMT([+-]\d{1,2})/i.exec(msg)
+  if (etc) return -Number(etc[1]) * 60
+  if (/Asia\/(?:Saigon|Ho_Chi_Minh)/i.test(msg)) return 7 * 60
+  return -new Date(now).getTimezoneOffset()
 }
 
 function tokensOf(engine: PipelineEngine): number {

@@ -10,5 +10,6 @@ export { launchCommand, loadAcceptance, loadFeatureMap, prepareScenario, publish
 export { inspectDelivered, ensureMachineVerdict, scanSecrets } from './test-run.js'
 export { extractRuns, splitArgs, refuseReason, runCommand, shellPolicy, formatResults } from './shell.js'
 export { clampRounds, followUpTask, mergeNotes, notesInTask, originalRequest, rejectionNotes } from './redo.js'
+export { isUsageLimit } from './usage-limit.js'
 export { readLessons, writeLessons, addLessons, extractLessons, lessonsFor, removeLesson } from './lessons.js'
 export type { Lesson } from './lessons.js'
