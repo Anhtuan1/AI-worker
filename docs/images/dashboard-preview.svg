@@ -9,7 +9,7 @@
   <text x="374" y="25" font-family="Segoe UI, sans-serif" font-size="12" fill="#8089a8">Search projects, runs, commands</text>
   <text x="680" y="25" font-family="Segoe UI, sans-serif" font-size="11" fill="#6a6a6a">Ctrl+Shift+P</text>
   <circle cx="900" cy="20" r="4" fill="#3ddc97"/>
-  <text x="912" y="25" font-family="Segoe UI, sans-serif" font-size="12" fill="#c8c8c8">Ready</text>
+  <text x="912" y="25" font-family="Segoe UI, sans-serif" font-size="12" fill="#c8c8c8">Running</text>
 
   <!-- Activity bar -->
   <rect x="0" y="40" width="48" height="560" fill="#181818"/>
@@ -17,88 +17,102 @@
   <rect x="0" y="48" width="2" height="36" fill="#0078d4"/>
   <path d="M14 62 h8 l2 2 h10 v14 h-20 z" fill="none" stroke="#e8e8e8" stroke-width="1.4"/>
   <text x="24" y="112" text-anchor="middle" font-size="16" opacity="0.55">▶</text>
-  <text x="24" y="152" text-anchor="middle" font-size="16" opacity="0.55">∞</text>
+  <g transform="translate(24 152) scale(0.72) translate(-12 -12)" fill="none" stroke="#c8c8c8" stroke-width="1.8" opacity="0.75">
+    <path d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.33-6 4Z"/>
+  </g>
   <text x="24" y="192" text-anchor="middle" font-size="16" opacity="0.55">📚</text>
   <text x="24" y="568" text-anchor="middle" font-size="16" opacity="0.7">⚙</text>
 
   <!-- Explorer -->
-  <rect x="48" y="40" width="210" height="560" fill="#181818"/>
-  <line x1="258" y1="40" x2="258" y2="600" stroke="#2b2b2b"/>
+  <rect x="48" y="40" width="200" height="560" fill="#181818"/>
+  <line x1="248" y1="40" x2="248" y2="600" stroke="#2b2b2b"/>
   <text x="60" y="64" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#8089a8" letter-spacing="1">EXPLORER</text>
   <text x="64" y="96" font-family="Segoe UI, sans-serif" font-size="13" fill="#cccccc">▾ aicc_mvp</text>
-  <text x="84" y="122" font-family="Segoe UI, sans-serif" font-size="13" fill="#cccccc">▸ aicc-cc-member-app</text>
-  <text x="84" y="148" font-family="Segoe UI, sans-serif" font-size="13" fill="#cccccc">▾ aicc-center</text>
-  <text x="108" y="174" font-family="Segoe UI, sans-serif" font-size="13" fill="#bbbbbb">backend</text>
-  <text x="108" y="200" font-family="Segoe UI, sans-serif" font-size="13" fill="#bbbbbb">frontend</text>
-  <text x="64" y="240" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#8089a8" letter-spacing="1">OPEN EDITORS</text>
-  <rect x="56" y="252" width="190" height="26" rx="3" fill="#2a2d2e"/>
-  <text x="66" y="270" font-family="Segoe UI, sans-serif" font-size="12" fill="#e8e8e8">Results</text>
+  <text x="84" y="122" font-family="Segoe UI, sans-serif" font-size="13" fill="#bbbbbb">Team</text>
+  <text x="84" y="146" font-family="Segoe UI, sans-serif" font-size="13" fill="#bbbbbb">New task</text>
+  <text x="84" y="170" font-family="Segoe UI, sans-serif" font-size="13" fill="#e8e8e8">Live</text>
+  <text x="84" y="194" font-family="Segoe UI, sans-serif" font-size="13" fill="#bbbbbb">Results</text>
+  <text x="64" y="232" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#8089a8" letter-spacing="1">OPEN EDITORS</text>
+  <rect x="56" y="244" width="180" height="26" rx="3" fill="#2a2d2e"/>
+  <text x="66" y="262" font-family="Segoe UI, sans-serif" font-size="12" fill="#e8e8e8">Live</text>
 
   <!-- Editor tabs -->
-  <rect x="258" y="40" width="558" height="32" fill="#181818"/>
-  <rect x="258" y="40" width="120" height="32" fill="#1f1f1f"/>
-  <rect x="258" y="40" width="120" height="2" fill="#0078d4"/>
-  <text x="276" y="61" font-family="Segoe UI, sans-serif" font-size="13" fill="#e8e8e8">Results</text>
-  <text x="400" y="61" font-family="Segoe UI, sans-serif" font-size="13" fill="#8089a8">Team</text>
-  <text x="470" y="61" font-family="Segoe UI, sans-serif" font-size="13" fill="#8089a8">New task</text>
-  <text x="560" y="61" font-family="Segoe UI, sans-serif" font-size="13" fill="#8089a8">Live</text>
-  <line x1="258" y1="72" x2="816" y2="72" stroke="#2b2b2b"/>
-  <text x="270" y="92" font-family="Segoe UI, sans-serif" font-size="12" fill="#8089a8">aicc_mvp  /  Results</text>
+  <rect x="248" y="40" width="568" height="32" fill="#181818"/>
+  <rect x="248" y="40" width="88" height="32" fill="#1f1f1f"/>
+  <rect x="248" y="40" width="88" height="2" fill="#0078d4"/>
+  <text x="274" y="61" font-family="Segoe UI, sans-serif" font-size="13" fill="#e8e8e8">Live</text>
+  <text x="352" y="61" font-family="Segoe UI, sans-serif" font-size="13" fill="#8089a8">Results</text>
+  <text x="430" y="61" font-family="Segoe UI, sans-serif" font-size="13" fill="#8089a8">Team</text>
+  <text x="492" y="61" font-family="Segoe UI, sans-serif" font-size="13" fill="#8089a8">New task</text>
+  <line x1="248" y1="72" x2="816" y2="72" stroke="#2b2b2b"/>
+  <text x="262" y="94" font-family="Segoe UI, sans-serif" font-size="12" fill="#8089a8">aicc_mvp  /  Live</text>
 
-  <!-- Results head -->
-  <rect x="270" y="108" width="92" height="22" rx="11" fill="none" stroke="#ff7b7b"/>
-  <text x="316" y="123" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#ff7b7b">Rejected</text>
-  <rect x="372" y="106" width="96" height="26" rx="4" fill="#252526" stroke="#3c3c3c"/>
-  <text x="420" y="124" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#e8e8e8">↻ Run again</text>
-  <rect x="476" y="106" width="96" height="26" rx="4" fill="#252526" stroke="#3c3c3c"/>
-  <text x="524" y="124" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#e8e8e8">↪ Follow up</text>
+  <!-- Per-agent controls -->
+  <rect x="262" y="108" width="70" height="22" rx="4" fill="#252526" stroke="#3c3c3c"/>
+  <text x="297" y="123" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#e8e8e8">Pause</text>
+  <rect x="338" y="108" width="74" height="22" rx="4" fill="#252526" stroke="#3c3c3c"/>
+  <text x="375" y="123" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#e8e8e8">Resume</text>
+  <rect x="418" y="108" width="58" height="22" rx="4" fill="#252526" stroke="#5a3030"/>
+  <text x="447" y="123" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#ffb4b4">Skip</text>
+  <text x="488" y="123" font-family="Segoe UI, sans-serif" font-size="12" fill="#aab2cc">Tester</text>
 
-  <!-- Results side column -->
-  <line x1="430" y1="146" x2="430" y2="468" stroke="#2b2b2b"/>
-  <text x="274" y="170" font-family="Segoe UI, sans-serif" font-size="12" fill="#cccccc">Summary</text>
-  <text x="274" y="198" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#8089a8">WHERE THE CODE CHANGED</text>
-  <text x="286" y="220" font-family="ui-monospace, Consolas, monospace" font-size="11" fill="#8089a8">src/</text>
-  <text x="298" y="240" font-family="Segoe UI, sans-serif" font-size="12" fill="#cccccc">prefs.ts</text>
-  <text x="360" y="240" font-family="ui-monospace, Consolas, monospace" font-size="11" fill="#3ddc97">+18</text>
-  <text x="388" y="240" font-family="ui-monospace, Consolas, monospace" font-size="11" fill="#f48771">−4</text>
-  <text x="274" y="270" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#8089a8">AGENT REPORTS</text>
-  <text x="274" y="292" font-family="Segoe UI, sans-serif" font-size="12" fill="#8089a8">03 coder</text>
-  <text x="274" y="314" font-family="Segoe UI, sans-serif" font-size="12" fill="#8089a8">04 reviewer</text>
-  <rect x="266" y="324" width="152" height="22" rx="3" fill="#2a2d2e"/>
-  <text x="274" y="339" font-family="Segoe UI, sans-serif" font-size="12" fill="#e8e8e8">05 tester</text>
+  <!-- Canvas -->
+  <rect x="262" y="146" width="250" height="64" rx="6" fill="#252526" stroke="#3c3c3c"/>
+  <circle cx="284" cy="178" r="4" fill="#8089a8"/>
+  <text x="298" y="172" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#e8e8e8">CODER</text>
+  <text x="298" y="190" font-family="Segoe UI, sans-serif" font-size="11" fill="#8089a8">done</text>
+  <rect x="262" y="224" width="250" height="72" rx="6" fill="#252526" stroke="#0078d4"/>
+  <circle cx="284" cy="252" r="4" fill="#3ddc97"/>
+  <text x="298" y="248" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#e8e8e8">TESTER</text>
+  <text x="298" y="266" font-family="Segoe UI, sans-serif" font-size="11" fill="#3ddc97">▶ running</text>
+  <text x="298" y="284" font-family="Segoe UI, sans-serif" font-size="11" fill="#8089a8">launch pnpm run web</text>
+  <rect x="262" y="310" width="250" height="64" rx="6" fill="#252526" stroke="#3c3c3c"/>
+  <circle cx="284" cy="342" r="4" fill="#8089a8"/>
+  <text x="298" y="336" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#e8e8e8">REVIEWER</text>
+  <text x="298" y="354" font-family="Segoe UI, sans-serif" font-size="11" fill="#8089a8">idle</text>
 
-  <!-- Step body -->
-  <rect x="446" y="162" width="168" height="26" rx="4" fill="#252526" stroke="#3c3c3c"/>
-  <text x="530" y="180" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="#e8e8e8">↻ Run this step again</text>
-  <text x="446" y="214" font-family="Segoe UI, sans-serif" font-size="13" fill="#cccccc">Preferences page</text>
-  <text x="446" y="236" font-family="Segoe UI, sans-serif" font-size="12" fill="#8089a8">9 steps passed · screenshots saved</text>
-  <rect x="446" y="252" width="150" height="96" rx="4" fill="#111318" stroke="#3c3c3c"/>
-  <rect x="446" y="252" width="150" height="16" fill="#1c2430"/>
-  <rect x="456" y="278" width="90" height="8" rx="2" fill="#2a3140"/>
-  <rect x="456" y="294" width="130" height="8" rx="2" fill="#2a3140"/>
-  <rect x="456" y="310" width="70" height="8" rx="2" fill="#2a3140"/>
-  <text x="521" y="342" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10" fill="#8089a8">01-home.png</text>
-  <rect x="608" y="252" width="150" height="96" rx="4" fill="#111318" stroke="#3c3c3c"/>
-  <rect x="608" y="252" width="150" height="16" fill="#1c2430"/>
-  <rect x="618" y="278" width="40" height="14" rx="3" fill="#243044"/>
-  <rect x="664" y="278" width="40" height="14" rx="3" fill="#1a3a2a"/>
-  <rect x="710" y="278" width="40" height="14" rx="3" fill="#243044"/>
-  <rect x="618" y="302" width="120" height="8" rx="2" fill="#2a3140"/>
-  <text x="683" y="342" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="10" fill="#8089a8">03-preferences.png</text>
-  <text x="446" y="372" font-family="Segoe UI, sans-serif" font-size="12" fill="#8089a8">Report folder</text>
-  <text x="446" y="392" font-family="ui-monospace, Consolas, monospace" font-size="11" fill="#c8c8c8">reports/ui/member-preferences/latest/</text>
+  <!-- Conversation -->
+  <line x1="528" y1="108" x2="528" y2="468" stroke="#2b2b2b"/>
+  <rect x="528" y="108" width="288" height="360" fill="#1e1e1e"/>
+  <text x="544" y="132" font-family="Segoe UI, sans-serif" font-size="13" font-weight="650" fill="#e8e8e8">Conversation</text>
+  <line x1="528" y1="144" x2="816" y2="144" stroke="#2b2b2b"/>
+
+  <circle cx="556" cy="176" r="12" fill="#0e72c7"/>
+  <text x="556" y="180" text-anchor="middle" font-size="12">🙂</text>
+  <text x="576" y="170" font-family="Segoe UI, sans-serif" font-size="12" font-weight="650" fill="#e8e8e8">You</text>
+  <text x="800" y="170" text-anchor="end" font-family="Segoe UI, sans-serif" font-size="11" fill="#8089a8">14:02</text>
+  <rect x="576" y="178" width="220" height="36" rx="8" fill="#0e4d8a" stroke="#1a6bb5"/>
+  <text x="588" y="200" font-family="Segoe UI, sans-serif" font-size="12" fill="#e8e8e8">Check the preferences screen.</text>
+
+  <circle cx="556" cy="246" r="12" fill="#6b4c9a"/>
+  <text x="556" y="250" text-anchor="middle" font-size="11">🧪</text>
+  <text x="576" y="240" font-family="Segoe UI, sans-serif" font-size="12" font-weight="650" fill="#e8e8e8">Tester</text>
+  <text x="800" y="240" text-anchor="end" font-family="Segoe UI, sans-serif" font-size="11" fill="#8089a8">14:06</text>
+  <rect x="576" y="248" width="220" height="52" rx="8" fill="#2a2d2e" stroke="#3c3c3c"/>
+  <text x="588" y="268" font-family="Segoe UI, sans-serif" font-size="12" fill="#e8e8e8">The button stays on the page.</text>
+  <text x="588" y="286" font-family="Segoe UI, sans-serif" font-size="12" fill="#c8c8c8">RESULT: PASS</text>
+
+  <circle cx="556" cy="332" r="12" fill="#8a5a2a"/>
+  <text x="556" y="336" text-anchor="middle" font-size="11">🔍</text>
+  <text x="576" y="326" font-family="Segoe UI, sans-serif" font-size="12" font-weight="650" fill="#e8e8e8">Reviewer</text>
+  <text x="790" y="326" text-anchor="end" font-family="Segoe UI, sans-serif" font-size="11" fill="#8089a8">revision 1</text>
+  <rect x="576" y="334" width="220" height="36" rx="8" fill="#2a2d2e" stroke="#3c3c3c"/>
+  <text x="588" y="356" font-family="Segoe UI, sans-serif" font-size="12" fill="#e8e8e8">Ship the screenshot with the note.</text>
+
+  <rect x="544" y="420" width="256" height="32" rx="6" fill="#2a2d2e" stroke="#3c3c3c"/>
+  <text x="556" y="440" font-family="Segoe UI, sans-serif" font-size="12" fill="#6a738c">Message the team…</text>
 
   <!-- Bottom panel -->
-  <rect x="258" y="468" width="558" height="132" fill="#181818"/>
-  <line x1="258" y1="468" x2="816" y2="468" stroke="#2b2b2b"/>
-  <text x="274" y="490" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#e8e8e8">TERMINAL</text>
+  <rect x="248" y="468" width="568" height="132" fill="#181818"/>
+  <line x1="248" y1="468" x2="816" y2="468" stroke="#2b2b2b"/>
+  <text x="264" y="490" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#e8e8e8">TERMINAL</text>
   <text x="360" y="490" font-family="Segoe UI, sans-serif" font-size="12" fill="#8089a8">OUTPUT</text>
   <text x="430" y="490" font-family="Segoe UI, sans-serif" font-size="12" fill="#8089a8">PROBLEMS</text>
   <text x="520" y="490" font-family="Segoe UI, sans-serif" font-size="12" fill="#8089a8">QUEUE</text>
-  <text x="274" y="518" font-family="ui-monospace, Consolas, monospace" font-size="12" fill="#3ddc97">tester</text>
-  <text x="330" y="518" font-family="ui-monospace, Consolas, monospace" font-size="12" fill="#cccccc">launch pnpm run web</text>
-  <text x="274" y="540" font-family="ui-monospace, Consolas, monospace" font-size="12" fill="#cccccc">RESULT: PASS · 9 steps · shots in latest/</text>
-  <text x="274" y="566" font-family="ui-monospace, Consolas, monospace" font-size="12" fill="#8089a8">reports/ui/member-preferences/latest/</text>
+  <text x="264" y="518" font-family="ui-monospace, Consolas, monospace" font-size="12" fill="#3ddc97">tester</text>
+  <text x="320" y="518" font-family="ui-monospace, Consolas, monospace" font-size="12" fill="#cccccc">launch pnpm run web</text>
+  <text x="264" y="540" font-family="ui-monospace, Consolas, monospace" font-size="12" fill="#cccccc">RESULT: PASS · shots in latest/</text>
+  <text x="264" y="566" font-family="ui-monospace, Consolas, monospace" font-size="12" fill="#8089a8">reports/ui/preferences/latest/</text>
 
   <!-- Agent panel -->
   <rect x="816" y="40" width="284" height="560" fill="#181818"/>
@@ -123,11 +137,22 @@
   <rect x="832" y="304" width="64" height="22" rx="11" fill="#252526" stroke="#3c3c3c"/>
   <text x="864" y="319" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="11" fill="#aab2cc">Slack</text>
 
+  <text x="832" y="360" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#3ddc97">TESTER</text>
+  <text x="832" y="378" font-family="Segoe UI, sans-serif" font-size="11" fill="#8089a8">Worker config</text>
+  <text x="832" y="404" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#8089a8" letter-spacing="1">AI MODEL</text>
+  <text x="832" y="424" font-family="Segoe UI, sans-serif" font-size="13" fill="#e8e8e8">grok-cli</text>
+  <text x="832" y="450" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#8089a8" letter-spacing="1">STATUS</text>
+  <text x="832" y="470" font-family="Segoe UI, sans-serif" font-size="12" fill="#3ddc97">● running</text>
+  <text x="832" y="496" font-family="Segoe UI, sans-serif" font-size="11" font-weight="600" fill="#8089a8" letter-spacing="1">LAST LOGS</text>
+  <rect x="832" y="506" width="250" height="48" rx="4" fill="#252526" stroke="#3c3c3c"/>
+  <text x="844" y="526" font-family="ui-monospace, Consolas, monospace" font-size="11" fill="#cccccc">launch pnpm run web</text>
+  <text x="844" y="542" font-family="ui-monospace, Consolas, monospace" font-size="11" fill="#3ddc97">RESULT: PASS</text>
+
   <!-- Status bar -->
   <rect y="600" width="1100" height="40" fill="#181818"/>
   <line x1="0" y1="600" x2="1100" y2="600" stroke="#2b2b2b"/>
   <text x="14" y="625" font-family="Segoe UI, sans-serif" font-size="12" fill="#aab2cc">Connected</text>
   <text x="110" y="625" font-family="Segoe UI, sans-serif" font-size="12" fill="#aab2cc">aicc_mvp</text>
-  <text x="220" y="625" font-family="Segoe UI, sans-serif" font-size="12" fill="#aab2cc">0 running</text>
+  <text x="220" y="625" font-family="Segoe UI, sans-serif" font-size="12" fill="#aab2cc">1 running</text>
   <text x="980" y="625" text-anchor="end" font-family="Segoe UI, sans-serif" font-size="12" fill="#aab2cc">∞ Off</text>
 </svg>

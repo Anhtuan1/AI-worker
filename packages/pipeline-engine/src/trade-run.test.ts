@@ -81,6 +81,45 @@ describe('PipelineEngine.startTrade', () => {
     expect(editor.inputs).toHaveLength(3)
     expect(writer.inputs).toHaveLength(3)
   })
+
+  it('keeps every reason when a continuous run revises past the round cap, and stop ends it', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'trade-run-'))
+    const engine = new PipelineEngine()
+    const writer = new ScriptedAgent({ id: 'writer' }, ['```file:posts/a.md\nhi\n```'])
+    const editor = new ScriptedAgent({ id: 'content-editor', receivesChecks: true }, [
+      '- The title is missing from the post.\nVERDICT: REJECT',
+      '- The opening sentence is too vague to publish.\nVERDICT: APPROVE',
+    ])
+    let calls = 0
+    const run = writer.run.bind(writer)
+    writer.run = async (input: string) => {
+      calls++
+      if (calls === 2) engine.stop()
+      return run(input)
+    }
+    await expect(engine.startTrade({
+      pack: getTradePack('content'), task: 't', models: { reasoning: 'x', fast: 'x' },
+      configDir: join(dir, 'cfg'), outputRoot: dir, agents: [writer, editor], maxRevisions: 1, continuous: true,
+    })).rejects.toThrow(/Stopped by the user/)
+    rmSync(dir, { recursive: true, force: true })
+
+    dir = mkdtempSync(join(tmpdir(), 'trade-run-'))
+    const writer2 = new ScriptedAgent({ id: 'writer' }, ['```file:posts/a.md\nhi\n```'])
+    const editor2 = new ScriptedAgent({ id: 'content-editor', receivesChecks: true }, [
+      '- The title is missing from the post.\nVERDICT: REJECT',
+      '- The opening sentence is too vague to publish.\nVERDICT: REJECT',
+      'VERDICT: APPROVE',
+    ])
+    const done = await new PipelineEngine().startTrade({
+      pack: getTradePack('content'), task: 't', models: { reasoning: 'x', fast: 'x' },
+      configDir: join(dir, 'cfg'), outputRoot: dir, agents: [writer2, editor2], maxRevisions: 1, continuous: true,
+    })
+    expect(done.verdict).toBe('approved')
+    expect(editor2.inputs).toHaveLength(3)
+    expect(writer2.inputs[2]).toContain('The title is missing from the post.')
+    expect(writer2.inputs[2]).toContain('The opening sentence is too vague to publish.')
+    expect(writer2.inputs[2]).toContain('Keep every earlier reason.')
+  })
 })
 
 describe('PipelineEngine.startTrade failure', () => {

@@ -55,6 +55,13 @@ export class TaskForm {
         </div>
         <div id="tf-info" class="wb-note"></div>
         <label>Task<textarea id="tf-task" rows="7" placeholder="Describe the result you want…"></textarea></label>
+        <div class="wb-check">
+          <label><input type="checkbox" id="tf-redo" checked> If a reviewer rejects, try again</label>
+          <label class="sub">Rounds <input type="number" id="tf-rounds" min="1" max="99" value="4"></label>
+          <span class="wb-note">Each round keeps the earlier reasons and can add detail. 3, 4, or more.</span>
+          <label><input type="checkbox" id="tf-forever"> Until I stop</label>
+          <span class="wb-note">For continuous optimization or a stream of new ideas. It does not stop by itself. Stop or Cancel ends it.</span>
+        </div>
         <div id="tf-starters" class="wb-chips"></div>
         <div id="tf-deploy" class="wb-check"></div>
         <div class="wb-actions"><button class="wb-btn primary" type="submit" id="tf-go">▶ Start</button><span class="wb-note" id="tf-msg"></span></div>
@@ -69,6 +76,9 @@ export class TaskForm {
       if (b) this.q<HTMLTextAreaElement>('#tf-task').value = b.title
     })
     this.q('#tf-deploy').addEventListener('change', () => this.syncDeploy())
+    this.el.querySelector('#tf-redo')?.addEventListener('change', () => this.syncRounds())
+    this.el.querySelector('#tf-forever')?.addEventListener('change', () => this.syncRounds())
+    this.syncRounds()
     this.q('#tf-queue').addEventListener('click', (e) => void this.queueAction(e.target as HTMLElement))
     this.q('form').addEventListener('submit', (e) => { e.preventDefault(); void this.start() })
     this.fillTrades()
@@ -126,6 +136,16 @@ export class TaskForm {
   private syncDeploy(): void {
     const dep = this.el.querySelector<HTMLInputElement>('#tf-dep'), auto = this.el.querySelector<HTMLInputElement>('#tf-auto')
     if (dep && auto) { auto.disabled = !dep.checked; if (!dep.checked) auto.checked = false }
+  }
+
+  private syncRounds(): void {
+    const redo = this.el.querySelector<HTMLInputElement>('#tf-redo')
+    const rounds = this.el.querySelector<HTMLInputElement>('#tf-rounds')
+    const forever = this.el.querySelector<HTMLInputElement>('#tf-forever')
+    if (!redo || !rounds || !forever) return
+    forever.disabled = !redo.checked
+    if (!redo.checked) forever.checked = false
+    rounds.disabled = !redo.checked || forever.checked
   }
 
   private syncButton(): void {
@@ -201,7 +221,11 @@ export class TaskForm {
       const deploy = this.el.querySelector<HTMLInputElement>('#tf-dep')?.checked ?? false
       const autoApprove = this.el.querySelector<HTMLInputElement>('#tf-auto')?.checked ?? false
       if (autoApprove && !confirm('When the reviewer approves, the files will go to the live server without asking again. Continue?')) return
-      const r = await api<{ waiting: boolean }>('/api/runs', { project: this.project().name, trade: this.q<HTMLSelectElement>('#tf-trade').value, task, deploy, autoApprove, ...(this.agent ? { agent: this.agent } : {}) })
+      const redo = this.el.querySelector<HTMLInputElement>('#tf-redo')?.checked ?? false
+      const continuous = redo && (this.el.querySelector<HTMLInputElement>('#tf-forever')?.checked ?? false)
+      const picked = Number(this.el.querySelector<HTMLInputElement>('#tf-rounds')?.value)
+      const rounds = redo && !continuous ? Math.min(99, Math.max(1, Number.isFinite(picked) ? Math.round(picked) : 4)) : undefined
+      const r = await api<{ waiting: boolean }>('/api/runs', { project: this.project().name, trade: this.q<HTMLSelectElement>('#tf-trade').value, task, deploy, autoApprove, ...(rounds ? { rounds } : {}), ...(continuous ? { continuous: true } : {}), ...(this.agent ? { agent: this.agent } : {}) })
       this.q<HTMLTextAreaElement>('#tf-task').value = ''
       msg.textContent = r.waiting ? 'Queued. It runs when this project is free.' : ''
       if (!r.waiting) this.onStarted()

@@ -11,7 +11,7 @@ import { liveFromDir } from './live-view.js'
 import { SettingsStore } from './settings.js'
 import { Autopilot } from './autopilot.js'
 import { AuditLog, describeChange } from './audit.js'
-import { readLessons, removeLesson } from '@ai-worker/pipeline-engine'
+import { clampRounds, readLessons, removeLesson } from '@ai-worker/pipeline-engine'
 
 export interface ControlProject {
   name: string
@@ -47,7 +47,7 @@ export interface RunControl {
   projects(): ControlProject[]
   /** Starts a run on the given engine; resolves when the run ends */
   /** Starts a run; with `agent`, only that agent works and the reviewers after it check its work */
-  start(req: { project: string; trade: string; task: string; agent?: string; workItemId?: string }, engine: PipelineEngine): Promise<{ outputDir: string; verdict: string; note?: string }>
+  start(req: { project: string; trade: string; task: string; agent?: string; workItemId?: string; route?: boolean; maxRevisions?: number; continuous?: boolean }, engine: PipelineEngine): Promise<{ outputDir: string; verdict: string; note?: string; rejectionNotes?: string[] }>
   addProject?(req: {
     path: string; name?: string; trade: string; models?: Record<string, string>
     profile?: Record<string, unknown>; private?: string[]
@@ -404,11 +404,14 @@ export function mountControl(
 
   // ---------- queue & runs ----------
   app.post('/api/runs', (req, res) => guard(res, () => {
-    const { project: name, trade, task, deploy, autoApprove, agent } = body(req)
+    const { project: name, trade, task, deploy, autoApprove, agent, redoOnReject, rounds, continuous } = body(req)
     if (typeof name !== 'string' || typeof trade !== 'string' || typeof task !== 'string' || !task.trim()) throw new Error('project, trade and task are required')
     project(name)
+    const keepGoing = continuous === true
+    // A bare redo flag is four rounds: more than the old two-round stop.
+    const redoRounds = keepGoing ? undefined : clampRounds(rounds) ?? (redoOnReject === true ? 4 : undefined)
     // Always through the queue: starts now when the project is free, otherwise waits its turn
-    const added = queue.addTask({ project: name, trade, task: task.trim(), deploy: deploy === true, autoApprove: autoApprove === true, agent: typeof agent === 'string' && agent ? agent : undefined })
+    const added = queue.addTask({ project: name, trade, task: task.trim(), deploy: deploy === true, autoApprove: autoApprove === true, agent: typeof agent === 'string' && agent ? agent : undefined, ...(keepGoing ? { continuous: true } : {}), ...(redoRounds ? { rounds: redoRounds } : {}) })
     queue.tick()
     return { ok: true, queued: added, waiting: added[0].status !== 'running' }
   }))

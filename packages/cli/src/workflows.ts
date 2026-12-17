@@ -78,7 +78,7 @@ export function saveWorkflow(configDir: string, id: string, patch: WorkflowPatch
   const raw = JSON.parse(readFileSync(join(dir, 'trade.json'), 'utf8')) as TradePack
   if (patch.name !== undefined) raw.name = raw.name_vi = patch.name.trim() || raw.name
   if (patch.description !== undefined) raw.description = raw.description_vi = patch.description.trim() || raw.description
-  if (patch.maxRevisions !== undefined) raw.maxRevisions = Math.min(5, Math.max(0, Math.round(Number(patch.maxRevisions)) || 0))
+  if (patch.maxRevisions !== undefined) raw.maxRevisions = Math.min(99, Math.max(0, Math.round(Number(patch.maxRevisions)) || 0))
   if (patch.starterTasks) raw.starterTasks = patch.starterTasks.map((s) => s.trim()).filter(Boolean).slice(0, 20)
   if (patch.shellAllow) {
     const allow = patch.shellAllow.map((s) => s.trim()).filter(Boolean)

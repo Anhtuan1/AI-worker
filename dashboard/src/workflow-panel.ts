@@ -395,7 +395,7 @@ export class WorkflowPanel {
   private settingsCard(w: Workflow): string {
     return `<section class="pj-card"><h3>Workflow settings</h3>
       <div class="wb-two">
-        <label>Times a reviewer may send work back<input type="number" id="wf-rev" min="0" max="5" value="${w.maxRevisions}"></label>
+        <label>Times a reviewer may send work back<input type="number" id="wf-rev" min="0" max="99" value="${w.maxRevisions}"></label>
         <label>Workflow name<input id="wf-name" value="${esc(w.name)}"></label>
       </div>
       <label>Starter tasks (one per line, shown in New task)<textarea id="wf-starters" rows="3">${esc(w.starterTasks.join('\n'))}</textarea></label>

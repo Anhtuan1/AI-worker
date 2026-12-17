@@ -13,8 +13,8 @@ describe('dashboard control API', () => {
   let dir: string, server: DashboardServer, base: string, busy: boolean
   let started: unknown[]
   let asked: unknown[]
-  let pending: Array<(verdict: string, out?: string) => void>
-  const finishRun = (verdict: string, out?: string) => pending.shift()!(verdict, out)
+  let pending: Array<(verdict: string, out?: string, notes?: string[]) => void>
+  const finishRun = (verdict: string, out?: string, notes?: string[]) => pending.shift()!(verdict, out, notes)
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'ai-worker-ctl-'))
@@ -43,7 +43,7 @@ describe('dashboard control API', () => {
         start: (r) => {
           started.push(r)
           busy = true
-          return new Promise((done) => pending.push((verdict, out = runDir) => { busy = pending.length > 0; done({ outputDir: out, verdict }) }))
+          return new Promise((done) => pending.push((verdict, out = runDir, notes) => { busy = pending.length > 0; done({ outputDir: out, verdict, ...(notes ? { rejectionNotes: notes } : {}) }) }))
         },
         askDirect: async (project: string, prompt: string, model: string, history?: unknown) => {
           asked.push({ project, prompt, model, history })
@@ -101,6 +101,69 @@ describe('dashboard control API', () => {
     expect((await post('/api/ask', { project: 'missing', model: 'grok-cli/grok-4.7', prompt: 'hi' })).status).toBe(400)
     expect((await post('/api/ask', { project: 'site', model: 'nope', prompt: 'hi' })).status).toBe(400)
     expect(started).toHaveLength(0)
+  })
+
+  it('queues the next rounds with every earlier reason, then stops when the count is used', async () => {
+    await post('/api/runs', { project: 'site', trade: 'software', task: 'Keep the preferences button on the page.', rounds: 3 })
+    expect((await queue())[0]).toMatchObject({ rounds: 3, redoRound: 1, note: 'Round 1 of 3' })
+    finishRun('rejected', undefined, ['The button is still missing after refresh.'])
+    await until(async () => started.length === 2)
+    const follow = (started as Array<Record<string, unknown>>)[1]
+    expect(follow.route).toBe(false)
+    expect(follow.agent).toBeUndefined()
+    expect(follow.maxRevisions).toBe(0)
+    expect(follow.continuous).toBeUndefined()
+    expect(follow.task).toContain('Round 2 of 3.')
+    expect(follow.task).toContain('Keep the preferences button on the page.')
+    expect(follow.task).toContain('- The button is still missing after refresh.')
+    expect(follow.task).toContain('Analyze the request and the feedback, then do the work again.')
+    finishRun('rejected', undefined, ['The saved color does not match the choice.'])
+    await until(async () => started.length === 3)
+    const third = String((started as Array<Record<string, unknown>>)[2].task)
+    expect(third).toContain('Round 3 of 3.')
+    expect(third).toContain('- The button is still missing after refresh.')
+    expect(third).toContain('- The saved color does not match the choice.')
+    expect(third.match(/# Request/g)).toHaveLength(1)
+    finishRun('rejected', undefined, ['The label is clipped on a narrow screen.'])
+    await until(async () => (await queue())[2]?.status === 'done')
+    await new Promise((r) => setTimeout(r, 400))
+    expect(started).toHaveLength(3)
+  })
+
+  it('does not queue another round when the reviewer accepts', async () => {
+    await post('/api/runs', { project: 'site', trade: 'software', task: 'Keep the button.', rounds: 4 })
+    finishRun('approved')
+    await until(async () => (await queue())[0]?.status === 'done')
+    await new Promise((r) => setTimeout(r, 400))
+    expect(started).toHaveLength(1)
+  })
+
+  it('keeps passing work after a rejection or an acceptance until the owner stops it', async () => {
+    await post('/api/runs', { project: 'site', trade: 'software', task: 'Keep optimizing the preferences screen.', continuous: true })
+    expect((await queue())[0]).toMatchObject({ continuous: true, redoRound: 1, note: 'Keeps going until you stop' })
+    expect((await queue())[0].rounds).toBeUndefined()
+    finishRun('rejected', undefined, ['The button is still missing after refresh.'])
+    await until(async () => started.length === 2)
+    const follow = (started as Array<Record<string, unknown>>)[1]
+    expect(follow.route).toBe(false)
+    expect(follow.maxRevisions).toBe(0)
+    expect(follow.continuous).toBeUndefined()
+    expect(follow.task).toContain('until the owner stops it')
+    expect(follow.task).toContain('- The button is still missing after refresh.')
+    expect((await queue())[1]).toMatchObject({ continuous: true, redoRound: 2, status: 'running' })
+    finishRun('approved')
+    await until(async () => started.length === 3)
+    const next = String((started as Array<Record<string, unknown>>)[2].task)
+    expect(next).toContain('Add one more improvement or a new idea.')
+    expect(next).toContain('- The button is still missing after refresh.')
+    expect(next).toContain('# Request\nKeep optimizing the preferences screen.')
+    expect((await queue())[2]).toMatchObject({ continuous: true, redoRound: 3, status: 'running' })
+  })
+
+  it('treats the old redo flag as four rounds', async () => {
+    await post('/api/runs', { project: 'site', trade: 'software', task: 'Keep the button.', redoOnReject: true })
+    expect((await queue())[0]).toMatchObject({ rounds: 4, redoRound: 1 })
+    expect((await queue())[0].continuous).toBeUndefined()
   })
 
   it('deploys after an approved task once the owner approves, and skips after a rejection', async () => {

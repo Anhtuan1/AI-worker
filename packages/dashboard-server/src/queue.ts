@@ -6,7 +6,7 @@ import { spawn } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { basename, dirname, join } from 'path'
 import { randomUUID } from 'crypto'
-import { PipelineEngine } from '@ai-worker/pipeline-engine'
+import { followUpTask, PipelineEngine } from '@ai-worker/pipeline-engine'
 import type { PipelineState } from '@ai-worker/shared'
 import type { ControlProject, RunControl } from './control.js'
 import { applyFiles, deliveredFiles, findRun } from './control.js'
@@ -34,6 +34,14 @@ export interface QueueItem {
   agent?: string
   /** Durable work item this run continues. Absent means a new item. */
   workItemId?: string
+  /** How many revision rounds this task may use. Absent keeps the workflow's own number. */
+  rounds?: number
+  /** Which pass this queue item is. The first request is 1. */
+  redoRound?: number
+  /** Keep passing the work on after every result, until the owner stops it. */
+  continuous?: boolean
+  /** When false, every agent in the workflow runs in order. Absent keeps the usual rule. */
+  route?: boolean
   status: QueueStatus
   createdAt: number
   startedAt?: number
@@ -103,10 +111,10 @@ export class RunQueue {
 
   busyProject(name: string): boolean { return this.items.some((x) => x.project === name && OPEN.includes(x.status)) }
 
-  addTask(req: { project: string; trade: string; task: string; deploy?: boolean; autoApprove?: boolean; source?: 'owner' | 'autopilot'; backlogId?: string; agent?: string; workItemId?: string }): QueueItem[] {
+  addTask(req: { project: string; trade: string; task: string; deploy?: boolean; autoApprove?: boolean; source?: 'owner' | 'autopilot'; backlogId?: string; agent?: string; workItemId?: string; rounds?: number; continuous?: boolean }): QueueItem[] {
     const project = this.project(req.project)
     if (req.deploy && !deployConfig(project.path)) throw new Error(`Project "${project.name}" has no .ai-worker/deploy.json`)
-    const task = this.item({ kind: 'task', project: req.project, trade: req.trade, task: req.task, source: req.source ?? 'owner', backlogId: req.backlogId, ...(req.agent ? { agent: req.agent } : {}), ...(req.workItemId ? { workItemId: req.workItemId } : {}) })
+    const task = this.item({ kind: 'task', project: req.project, trade: req.trade, task: req.task, source: req.source ?? 'owner', backlogId: req.backlogId, ...(req.agent ? { agent: req.agent } : {}), ...(req.workItemId ? { workItemId: req.workItemId } : {}), ...(req.continuous ? { continuous: true, redoRound: 1 } : {}), ...(req.rounds ? { rounds: req.rounds, redoRound: 1 } : {}) })
     const added = [task]
     if (req.deploy) added.push(this.item({ kind: 'deploy', project: req.project, after: task.id, approved: !!req.autoApprove, source: req.source ?? 'owner' }))
     this.items.push(...added)
@@ -149,7 +157,7 @@ export class RunQueue {
   retry(id: string): QueueItem {
     const it = this.get(id)
     if (OPEN.includes(it.status)) throw new Error('This task has not finished')
-    const copy = this.item({ kind: it.kind, project: it.project, trade: it.trade, task: it.task, runs: it.runs, approved: it.approved, source: 'owner', backlogId: it.backlogId, ...(it.agent ? { agent: it.agent } : {}), ...(it.workItemId ? { workItemId: it.workItemId } : {}) })
+    const copy = this.item({ kind: it.kind, project: it.project, trade: it.trade, task: it.task, runs: it.runs, approved: it.approved, source: 'owner', backlogId: it.backlogId, ...(it.agent ? { agent: it.agent } : {}), ...(it.workItemId ? { workItemId: it.workItemId } : {}), ...(it.continuous ? { continuous: true } : {}), ...(it.rounds ? { rounds: it.rounds } : {}), ...(it.redoRound ? { redoRound: it.redoRound } : {}), ...(it.route === false ? { route: false } : {}) })
     if (it.kind === 'deploy' && !it.runs) {
       const dep = this.items.find((x) => x.id === it.after)
       if (!dep?.runId) throw new Error('The run to deploy is no longer known')
@@ -219,7 +227,11 @@ export class RunQueue {
       if (it.kind === 'task' && Date.now() < this.cooldownUntil) continue
       it.status = 'running'
       it.startedAt = Date.now()
-      it.note = undefined
+      it.note = it.continuous
+        ? 'Keeps going until you stop'
+        : it.rounds
+          ? `Round ${it.redoRound ?? 1} of ${it.rounds}`
+          : undefined
       running++
       this.changed()
       const job = it.kind === 'task' ? this.runTask(it) : this.runDeploy(it, dep)
@@ -233,7 +245,15 @@ export class RunQueue {
     engine.on('error', () => { /* reported through the queue item */ })
     this.engines.set(it.id, engine)
     this.hooks.attach?.(engine, it.id)
-    const done = this.control.start({ project: it.project, trade: it.trade!, task: it.task!, ...(it.agent ? { agent: it.agent } : {}), ...(it.workItemId ? { workItemId: it.workItemId } : {}) }, engine)
+    const done = this.control.start({
+      project: it.project, trade: it.trade!, task: it.task!,
+      ...(it.agent ? { agent: it.agent } : {}),
+      ...(it.workItemId ? { workItemId: it.workItemId } : {}),
+      ...(it.route === false ? { route: false } : {}),
+      // Each round is its own pass of the team. The workflow's inner cap stays off,
+      // so 4 rounds means 4 passes, and a continuous run can be stopped between passes.
+      ...((it.rounds || it.continuous) ? { maxRevisions: 0 } : {}),
+    }, engine)
     it.runId = basename(engine.getState()?.outputDir ?? '') || undefined
     this.changed()
     try {
@@ -242,6 +262,7 @@ export class RunQueue {
       it.verdict = r.verdict
       it.tokens = tokensOf(engine)
       this.finish(it, 'done', [r.verdict === 'rejected' ? 'reviewer rejected' : '', r.note ?? ''].filter(Boolean).join(' · ') || undefined)
+      if (it.task?.trim()) this.queueRedo(it, r.verdict, r.rejectionNotes ?? [])
     } catch (e) {
       it.tokens = tokensOf(engine)
       const msg = (e as Error).message
@@ -260,6 +281,33 @@ export class RunQueue {
     } finally {
       this.remember(it.project, it.id, engine.getState())
     }
+  }
+
+  /**
+   * Another pass of the whole team. A counted run stops when its rounds are used.
+   * A continuous run queues the next pass after a rejection or an acceptance.
+   */
+  private queueRedo(it: QueueItem, verdict: string, notes: string[]): void {
+    const round = it.redoRound ?? 1
+    const again = it.continuous
+      ? verdict === 'rejected' || verdict === 'approved' || verdict === 'no-review'
+      : verdict === 'rejected' && !!it.rounds && round < it.rounds
+    if (!again) return
+    const next = round + 1
+    const follow = this.item({
+      kind: 'task',
+      project: it.project,
+      trade: it.trade,
+      task: followUpTask(it.task ?? '', notes, { round: next, rounds: it.rounds, continuous: it.continuous, approved: verdict !== 'rejected' }),
+      source: 'owner',
+      route: false,
+      redoRound: next,
+      note: it.continuous ? 'Keeps going until you stop' : `Round ${next} of ${it.rounds}`,
+      ...(it.continuous ? { continuous: true } : { rounds: it.rounds }),
+      ...(it.workItemId ? { workItemId: it.workItemId } : {}),
+    })
+    this.items.push(follow)
+    this.changed()
   }
 
   /** Keep the Live view after this engine is dropped. The task is not written twice: live.json leaves it blank. */

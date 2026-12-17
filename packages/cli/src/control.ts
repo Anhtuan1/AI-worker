@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { basename, join, resolve } from 'path'
 import { listTradePacks, getTradePack, agentInstructions, tradeAgentConfigs, PROVIDERS, providerAvailability, getProvider, TradeAgent, providerOf, ollamaReachable } from '@ai-worker/agent-runtime'
-import type { PipelineEngine } from '@ai-worker/pipeline-engine'
+import { rejectionNotes, type PipelineEngine } from '@ai-worker/pipeline-engine'
 import type { ControlProject, RunControl, TeamAgent } from '@ai-worker/dashboard-server'
 import type { ModelTier } from '@ai-worker/shared'
 import { ProjectRegistry } from './projects.js'
@@ -61,7 +61,7 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
       }
     }),
 
-    async start({ project, trade, task, agent, workItemId }, engine: PipelineEngine) {
+    async start({ project, trade, task, agent, workItemId, route, maxRevisions, continuous }, engine: PipelineEngine) {
       const p = folder(project)
       const configDir = join(p.path, '.ai-worker')
       let pack = getTradePack(trade, [projectTradesDir(configDir)])
@@ -81,8 +81,10 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
       const r = await engine.startTrade({
         pack, task, configDir, models: modelsOf(configDir), projectRoot: p.path,
         overrides, outputRoot: join(configDir, 'output'),
-        // A full request is assigned by the router. One named agent keeps the fixed step.
-        route: !agent,
+        // A full request is assigned by the router. One named agent, or a rejection follow-up, keeps the fixed step.
+        route: route ?? !agent,
+        ...(maxRevisions !== undefined ? { maxRevisions } : {}),
+        ...(continuous ? { continuous: true } : {}),
         workThread: work?.text,
         onStep: work ? (step) => { try { noteWorkStep(configDir, work.id, step) } catch { /* the run still finishes */ } } : undefined,
         session: sessionHook(configDir, p.path),
@@ -96,7 +98,7 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
         })
         note = recordSession(configDir, { task, verdict: r.verdict, outputDir: r.outputDir, outputs: r.outputs, team })
       } catch { /* learning is a bonus; the run itself is done */ }
-      return { outputDir: r.outputDir, verdict: r.verdict, note }
+      return { outputDir: r.outputDir, verdict: r.verdict, note, ...(r.verdict === 'rejected' ? { rejectionNotes: rejectionNotes(r.outputs) } : {}) }
     },
 
     async scanProject(path, model) {

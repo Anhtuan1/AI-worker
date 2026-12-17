@@ -95,7 +95,7 @@ Run your projects from the browser: add them, give work, let agents work in para
 node packages/cli/dist/index.js ui --open                 # http://localhost:4000
 ```
 
-The window is a workbench: a title bar, an activity bar, a side bar, editor tabs, a bottom panel, and an agent panel on the right. Project views open as tabs. The URL keeps your place: `#/p/<project>/<tab>`.
+The window is a workbench: a title bar, an activity bar, a side bar, editor tabs, a bottom panel, and an agent panel on the right. Project views open as tabs. The URL keeps your place: `#/p/<project>/<tab>`. The picture is the **Live** tab: the team on the canvas, **Pause / Resume / Skip** for one agent, and the **Conversation** beside them.
 
 ![Workbench](docs/images/dashboard-preview.svg)
 
@@ -147,18 +147,17 @@ The dashboard is organised **per project**.
     - **▶ Give task**: that agent does the task, the reviewers after it check, and rejected work goes back to it.
     - **💬 Chat**, **✎ Edit**, reorder and remove.
 
-    Also on this tab: **🤖 AI suggests more agents**, ✨ describe an agent, 📚 add from a template.
-  - **✍️ New task**: the task form for this project, with **Give to** (whole team, or one agent).
-  - **📺 Live**: the live run, with the detailed log below it.
-  - **📦 Results**: this project's runs. The summary names each changed file and the folder it belongs to inside the project. Screenshots from a UI check appear here and under `reports/ui`. **↻ Run again** queues the same request for the whole team. Open an agent report and **↻ Run this step again** queues that step; the reviewers after it still check the work. Both buttons are on a run the reviewer rejected. **Apply** copies new and changed files into the project. **⬆ Deploy** and **↪ Follow up** sit beside them. The queue is on **New task**.
+    **Fresh session** on an agent's edit form drops that agent's saved CLI conversation for this project. The next run starts a new one. Also on this tab: **🤖 AI suggests more agents**, ✨ describe an agent, 📚 add from a template.
+  - **✍️ New task**: the task form for this project, with **Give to** (whole team, or one agent). The whole team starts with a router that assigns the work; someone reads the project before a checker. **If a reviewer rejects, try again** is on by default, with **Rounds** set to 4 (3, 4, or more). Each round keeps the earlier reasons and can add detail. **Until I stop** is for continuous optimization or a stream of new ideas: it does not stop by itself. Stop or Cancel ends it. Under the form, **Open work** keeps the task after the run, with one assignee and a comment thread. **Wake** runs only that assignee. Start the whole team above when a tester must send a UI fix back.
+  - **📺 Live**: the run as it happens. Each agent has **Pause**, **Resume**, and **Skip** (skip stops that agent; the others continue). The canvas is the team. Beside it, **Conversation** is what they write; a note you send is read by the next agent. Refreshing the page keeps this view, including after the run has finished.
+  - **📦 Results**: this project's runs. The summary opens with **Conversation** (the same thread) and names each changed file and the folder it belongs to inside the project. Screenshots open as pictures, on the summary and when you select the file. **Conversation** is also its own item in the side list. **↻ Run again** queues the same request for the whole team. Open an agent report and **↻ Run this step again** queues that step; the reviewers after it still check the work. Both buttons are on a run the reviewer rejected. **Apply** copies new and changed files into the project. **⬆ Deploy** and **↪ Follow up** sit beside them. The queue is on **New task**.
   - **💡 Backlog**: PO proposals and your ideas.
   - **⚙️ Project settings**: always-on and AI, auto-apply, rules, advanced workflows, remove project.
-- **Agents learn.** After a task given to one agent, that agent writes its own experience skill, `.ai-worker/skills/exp-<agent>.md`, which covers:
-  - what it learned about the project;
-  - what worked;
-  - what the reviewer rejected.
+- **Agents learn.** After a run, notes are written under `.ai-worker/skills/` from the run's own output. There is no extra model call, and the request text is not copied.
+  - `project-knowledge`: facts the tools confirmed, shared by the team.
+  - `exp-<agent>`: what that agent delivered, and what a reviewer rejected.
 
-  The skill is attached to the agent, so it is used in later runs and in chat. Each run folder keeps a `skill-update.md` (before and after). Phone numbers, emails and keys are masked. The card shows **🧠 experienced**.
+  A later run always sees the short "when to use" line. The body is added only when the task matches. The card shows **🧠 experienced** when an experience skill is attached.
 - **Global pages**, reachable from anywhere (with **← project** to go back):
   - 📚 Agent library: the templates.
   - 🧩 Skill: the skill library.
@@ -171,7 +170,7 @@ The dashboard is organised **per project**.
 | Title bar | Command center (search projects, runs, commands), run status with pause/stop, always-on switch, layout toggles |
 | Activity bar (left) | Explorer · Runs · Improvement loop · Library; Agent and Settings at the bottom |
 | Side bar | Explorer: project tree (views, team agents) and open editors. Runs: running / waiting / queued / recent. Loop: per-project always-on switches and "Run one cycle". Library: agents, skills |
-| Editor | Every view opens as a closable tab, with breadcrumbs and quick buttons for the project's views |
+| Editor | Every view opens as a closable tab. **Live** draws the team, per-agent Pause / Resume / Skip, and Conversation. **Results** shows that conversation again, the changed files, and screenshots as pictures |
 | Panel (bottom) | Terminal (each agent's output), Output (detailed log), Problems (failed or rejected runs), Queue |
 | Agent panel (right) | Composer: project, **Who answers** (the team, or one named AI), and the request. Enter sends it. Up and Down recall an earlier request. Then approvals, the Integrations grid (click a name to connect it), group notifications, run history |
 | Status bar | Connection, current project, running / max, waiting approvals, problems, always-on |
@@ -284,7 +283,7 @@ Installed plugins are kept in `~/.ai-worker/plugins/`.
 **∞ Improvement loop** (activity bar, or `#/loop`) shows the always-on cycle — Discover → Propose → Build → Review → Learn → again — with each project's switch, mode, today's runs, recent loop activity and **▶ Run one cycle now**. A project whose folder is AI-Worker itself is marked **self**: add AI-Worker as a project and turn its loop on to let the system keep proposing improvements to itself (propose mode: you approve each one).
 
 Inside a project, the tabs from earlier versions are still available:
-- *Results*: where the code changed, screenshots, **↻ Run again**, **↻ Run this step again**, diff, **Apply**, **⬆ Deploy**, **↪ Follow up**.
+- *Results*: conversation, where the code changed, screenshots as pictures, **↻ Run again**, **↻ Run this step again**, diff, **Apply**, **⬆ Deploy**, **↪ Follow up**.
 - *Workflow & Agent* (under ⚙️ Project settings): workflow library, starter tasks, allowed commands.
 
 ### Always-on

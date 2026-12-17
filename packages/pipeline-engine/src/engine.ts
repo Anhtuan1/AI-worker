@@ -12,6 +12,7 @@ import { ArtifactSet, claimsRunnerMissing, composeInput, ensureBrowserVerdict, n
 import { skillsForTask } from './skills-on-demand.js'
 import { ensureMachineVerdict, inspectDelivered } from './test-run.js'
 import { extractRuns, formatResults, refuseReason, runCommand, shellPolicy, type CommandResult, type ShellPolicy } from './shell.js'
+import { mergeNotes } from './redo.js'
 import { chainPlan, clarifyPrompt, clarifyRequirement, cloneConfig, clampConfig, fallbackPlan, parseClarifiedBrief, parseRoutePlan, routerConfig, routerPrompt, type RoutePlan, type RouteSpawnSpec } from './router.js'
 import { chatText } from './chat.js'
 
@@ -26,6 +27,8 @@ export interface TradeRunOptions {
   outputRoot?: string
   /** How many times a producer may revise after a reviewer REJECT (default 1) */
   maxRevisions?: number
+  /** Keep revising, and do not stop because a round count was reached. The owner stops the run. */
+  continuous?: boolean
   /** Inject agents (tests) instead of building them from the pack */
   agents?: BaseAgent[]
   /** Folder shell.cwd is relative to (default: the folder holding configDir) */
@@ -398,7 +401,8 @@ export class PipelineEngine extends EventEmitter {
     const revisor = (i: number) => {
       const earlier = work.slice(0, i).map((w) => w.agent)
       const to = work[i].agent.config.sendBackTo
-      return (to && [...earlier].reverse().find((a) => a.config.id === to)) || [...earlier].reverse().find((a) => !a.config.receivesChecks)
+      const named = to && ([...earlier].reverse().find((a) => a.config.id === to) || specialists.find((a) => a.config.id === to && !a.config.receivesChecks))
+      return named || [...earlier].reverse().find((a) => !a.config.receivesChecks)
     }
     try {
       for (let i = 0; i < work.length; i++) {
@@ -409,11 +413,15 @@ export class PipelineEngine extends EventEmitter {
         if (!agent.config.receivesChecks || rec.skipped) continue
 
         let revision = 0
-        while (rejected(rec.output) && revision < maxRevisions) {
+        let carried: string[] = []
+        while (rejected(rec.output) && (options.continuous || revision < maxRevisions)) {
+          // Stop ends the run. A break here would still return a verdict and the queue would start another round.
+          if (this.stopped) throw this.stopped
           // Send the connected agent (or the nearest earlier producer) back with the review, then review again
           const producer = revisor(i)
           if (!producer) break
           revision++
+          carried = mergeNotes(carried, extractLessons(rec.output))
           this.emitLog(agent.config.id, `rejected — ${producer.config.name} revises (round ${revision})`)
           try {
             addLessons(configDir, { trade: pack.id, agent: producer.config.id, reviewer: agent.config.id, run: basename(outputDir), texts: extractLessons(rec.output) })
@@ -428,7 +436,10 @@ export class PipelineEngine extends EventEmitter {
             if (slot) slot.task = nextBrief
             this.emitLog(producer.config.id, 'requirement clarified from the failed check')
           }
-          const produced = await runStep(producer, revision, rec.output, nextBrief, priorIds)
+          const carriedText = carried.length
+            ? `${rec.output}\n\n# Reasons so far\n${carried.map((note) => `- ${note}`).join('\n')}\nKeep every earlier reason. Add any detail that makes a failed point specific.`
+            : rec.output
+          const produced = await runStep(producer, revision, carriedText, nextBrief, priorIds)
           // A skipped producer does not get another review round
           if (produced.skipped) break
           rec = await runStep(agent, revision, undefined, item.task, priorIds)
