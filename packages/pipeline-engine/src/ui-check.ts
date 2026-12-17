@@ -241,9 +241,26 @@ function oneProperty(row: unknown, index: number): PropertyCheck {
   return { samples: samplesOut, mustSee, fill, then }
 }
 
-export function loadAcceptance(file: string): Acceptance {
-  const data = readJson(file) as Record<string, unknown>
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('acceptance.json must be an object')
+/**
+ * One feature's ruler. A file may hold one feature at the top level, or several as
+ * `{ "authoredBy": "planner", "features": [ { "feature": "<id>", ... } ] }`: then the scenario's
+ * feature id picks the entry, and authoredBy may sit at the top level.
+ */
+export function loadAcceptance(file: string, featureId?: string): Acceptance {
+  const raw = readJson(file) as Record<string, unknown>
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('acceptance.json must be an object')
+  let data = raw
+  if (Array.isArray(raw.features)) {
+    const list = raw.features.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x))
+    const id = (x: Record<string, unknown>) => String(x.feature || x.id || '').trim()
+    const pick = featureId ? list.find((x) => id(x) === featureId) : list.length === 1 ? list[0] : undefined
+    if (!pick) {
+      throw new Error(featureId
+        ? `acceptance.json has no entry for feature "${featureId}" (it has ${list.map(id).join(', ') || 'none'})`
+        : 'acceptance.json lists several features, so the scenario must name its feature id')
+    }
+    data = { authoredBy: raw.authoredBy, ...pick, feature: id(pick) }
+  }
   const feature = String(data.feature || '').trim()
   if (!feature) throw new Error('acceptance.json needs a feature id')
   const authoredBy = String(data.authoredBy || '').trim().toLowerCase()
@@ -308,7 +325,7 @@ export function prepareScenario(input: PrepareInput): Prepared {
     const launch = input.launch ? launchCommand(input.launch, input.projectRoot) : undefined
     return { steps: stepsIn, checks: [], bugSeen: [], properties: [], launch }
   }
-  const acceptance = loadAcceptance(acceptanceFile)
+  const acceptance = loadAcceptance(acceptanceFile, input.feature)
   if (features.length && !input.feature) {
     throw new Error('features.map.json exists, so the scenario must name a feature id. The tester does not invent the path.')
   }

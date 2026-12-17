@@ -139,3 +139,31 @@ describe('ui check folder layout', () => {
     expect(existsSync(join(root, 'server.mjs'))).toBe(true)
   })
 })
+
+describe('acceptance file with several features', async () => {
+  const { loadAcceptance } = await import('./ui-check.js')
+  const at = mkdtempSync(join(tmpdir(), 'aiw-acc-'))
+  const file = join(at, 'acceptance.json')
+  writeFileSync(file, JSON.stringify({
+    authoredBy: 'planner',
+    features: [
+      { feature: 'ten-percent', mustSee: ['180.000 đ'], bugSeen: ['-1.800.000 đ'] },
+      { feature: 'format', mustSee: ['1.500.000 đ'] },
+    ],
+  }))
+  it('picks the entry for the scenario feature and keeps the top-level author', () => {
+    const a = loadAcceptance(file, 'format')
+    expect(a.feature).toBe('format')
+    expect(a.authoredBy).toBe('planner')
+    expect(a.mustSee).toEqual(['1.500.000 đ'])
+    expect(loadAcceptance(file, 'ten-percent').bugSeen).toEqual(['-1.800.000 đ'])
+  })
+  it('says which features exist when the scenario names another', () => {
+    expect(() => loadAcceptance(file, 'missing')).toThrow(/no entry for feature "missing".*ten-percent, format/)
+    expect(() => loadAcceptance(file)).toThrow(/must name its feature id/)
+  })
+  it('still refuses a tester-written ruler inside the list', () => {
+    writeFileSync(file, JSON.stringify({ authoredBy: 'planner', features: [{ feature: 'x', authoredBy: 'tester', mustSee: ['a'] }] }))
+    expect(() => loadAcceptance(file, 'x')).toThrow(/cannot be authored by the tester/)
+  })
+})
