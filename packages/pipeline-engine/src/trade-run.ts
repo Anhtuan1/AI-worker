@@ -18,6 +18,8 @@ export interface StepRecord {
   output: string
   files: string[]
   revision: number
+  /** The user skipped this agent. The step did not call the model. */
+  skipped?: boolean
 }
 
 /** Input for one agent: the task, what earlier agents produced, and (for reviewers) the check report. */
@@ -48,12 +50,36 @@ export function scenarioPaths(text: string): string[] {
   return out.slice(0, 3)
 }
 
+/** Tokens that appear in many scenario names and do not identify a feature. */
+const GENERIC_SCENARIO_TOKEN = new Set([
+  'member', 'app', 'full', 'test', 'page', 'scenario', 'json', 'feature',
+  'login', 'user', 'admin', 'screen', 'flow',
+])
+
+/** Scenario files from find that name a feature this task actually asks for. */
+export function scenariosForTask(text: string, task: string): string[] {
+  const hay = task.toLowerCase()
+  return scenarioPaths(text).filter((path) => {
+    const file = path.split('/').pop()!.toLowerCase()
+    if (hay.includes(file) || hay.includes(path.toLowerCase())) return true
+    const stem = file.replace(/\.scenario\.json$/, '')
+    const spaced = stem.replace(/[-_]+/g, ' ')
+    if (spaced.length >= 6 && hay.includes(spaced)) return true
+    const tokens = stem.split(/[-_]+/).filter((t) => t.length >= 5 && !GENERIC_SCENARIO_TOKEN.has(t))
+    return tokens.length > 0 && tokens.some((t) => hay.includes(t))
+  })
+}
+
+function secretFileName(name: string): boolean {
+  return /^(id_rsa|id_ed25519|id_dsa|id_ecdsa)(_|$)/.test(name) || /\.(pem|key|p12)$/i.test(name)
+}
+
 /** What is actually in the project folder, so a missing root package.json is not read as a missing project. */
 export function projectLayout(cwd: string): string {
   let names: string[] = []
   try {
     names = readdirSync(cwd, { withFileTypes: true })
-      .filter((d) => d.name !== 'node_modules' && !d.name.startsWith('.'))
+      .filter((d) => d.name !== 'node_modules' && !d.name.startsWith('.') && !secretFileName(d.name))
       .map((d) => (d.isDirectory() ? `${d.name}/` : d.name))
       .sort()
       .slice(0, 40)
@@ -67,7 +93,7 @@ export function projectLayout(cwd: string): string {
   ].join(' ')
 }
 
-export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent, checks?: CheckResult[], feedback?: string, shell?: ShellBrief, rules: string[] = [], lessons: string[] = []): string {
+export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent, checks?: CheckResult[], feedback?: string, shell?: ShellBrief, rules: string[] = [], lessons: string[] = [], owner: string[] = []): string {
   const parts = [`# Task\n${task}`]
   if (rules.length) parts.push(`# Rules you must follow (set by the owner)\n${rules.map((r) => `- ${r}`).join('\n')}`)
   if (lessons.length) parts.push(`# Lessons from earlier reviews (reviewers rejected these before; do not repeat them)\n${lessons.map((r) => `- ${r}`).join('\n')}`)
@@ -86,9 +112,11 @@ export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent
     'Put commands in a ```run block, one command per line. You will see the output and can continue. Write the commands first. The report comes after that output.',
     `Only commands matching these patterns run: ${shell.allow.map((a) => `\`${a}\``).join(', ')}.`,
     'No pipes, redirects, ; & $ or %VAR%. {deliverables} is replaced by the folder your ```file: blocks are saved in.',
+    'For peek, name one folder. A tree with no folder dumps the whole project and hides the app that matters.',
     shell.layout ?? '',
     'Finish with a report that has no run block.',
   ].filter(Boolean).join('\n'))
+  if (owner.length) parts.push(`# The owner wrote in the conversation\n${owner.map((r) => `- ${r}`).join('\n')}\nDo this when it applies to your part. Stay on the same feature.`)
   parts.push(`# Your turn\nYou are ${agent.config.name}. Do your part now.`)
   return parts.join('\n\n')
 }
@@ -173,7 +201,7 @@ export function writeSummary(outputDir: string, pack: TradePack, task: string, s
     '',
     ...browserShotLines(outputDir),
     '## Steps',
-    ...steps.map((s) => `- ${s.name}${s.revision ? ` (revision ${s.revision})` : ''}: ${s.files.length} file(s)`),
+    ...steps.map((s) => `- ${s.name}${s.revision ? ` (revision ${s.revision})` : ''}${s.skipped ? ' (skipped)' : ''}: ${s.files.length} file(s)`),
     '',
     formatChecks(checks),
     ...(pack.status === 'preview' ? ['', `> Preview trade — not built yet: ${pack.missingHands.join(', ')}.`] : []),

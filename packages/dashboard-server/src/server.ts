@@ -286,11 +286,14 @@ export function createDashboardServer(
 
     ws.on('message', (raw) => {
       try {
-        const msg = JSON.parse(raw.toString()) as { type: string; id?: string; answer?: string; runKey?: string }
+        const msg = JSON.parse(raw.toString()) as { type: string; id?: string; answer?: string; runKey?: string; agentId?: string; text?: string }
         const target = msg.runKey ? ctl?.queue.active().get(msg.runKey) : engine
         if (msg.type === 'pause') target?.pause()
         if (msg.type === 'resume') target?.resume()
         if (msg.type === 'stop') target?.stop()
+        if (msg.type === 'skip' && msg.agentId) target?.skip(msg.agentId)
+        if (msg.type === 'pauseAgent' && msg.agentId) target?.pauseAgent(msg.agentId)
+        if (msg.type === 'say' && msg.text) target?.ownerSay(msg.text, msg.agentId)
         if (msg.type === 'answer' && msg.id && msg.answer) {
           answerQuestion(msg.id, msg.answer)
           broadcaster.broadcast({ type: 'questionAnswered', id: msg.id })

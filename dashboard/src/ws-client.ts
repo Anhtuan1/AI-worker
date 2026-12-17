@@ -55,5 +55,11 @@ export class WsClient {
   pause(): void  { this.send({ type: 'pause', runKey: this.runKey }) }
   stop(): void   { this.send({ type: 'stop', runKey: this.runKey }) }
   resume(): void { this.send({ type: 'resume', runKey: this.runKey }) }
+  /** Stop one agent and let the others continue. */
+  skipAgent(agentId: string): void { this.send({ type: 'skip', runKey: this.runKey, agentId }) }
+  /** Pause the running agent, or pause when this agent is about to start. */
+  pauseAgent(agentId: string): void { this.send({ type: 'pauseAgent', runKey: this.runKey, agentId }) }
+  /** Write into the live conversation. The next agent reads it. */
+  say(text: string, to?: string): void { this.send({ type: 'say', runKey: this.runKey, text, agentId: to }) }
   answer(id: string, answer: string): void { this.send({ type: 'answer', id, answer }) }
 }

@@ -79,7 +79,7 @@ export function refuseReason(cmd: string, policy: ShellPolicy): string | null {
   return null
 }
 
-export function runCommand(cmd: string, policy: ShellPolicy, vars: Record<string, string> = {}): Promise<CommandResult> {
+export function runCommand(cmd: string, policy: ShellPolicy, vars: Record<string, string> = {}, track?: (kill: () => void) => void): Promise<CommandResult> {
   const why = refuseReason(cmd, policy)
   if (why) return Promise.resolve({ cmd, code: null, output: '', refused: why })
   let argv: string[]
@@ -97,6 +97,7 @@ export function runCommand(cmd: string, policy: ShellPolicy, vars: Record<string
       cwd: policy.cwd, windowsHide: true, shell: viaCmd,
       env: { ...process.env, FORCE_COLOR: '0', ...(uiCheck ? { AI_WORKER_UI_CHECK: uiCheck } : {}) },
     })
+    track?.(() => { if (child.exitCode === null && !child.killed) child.kill('SIGTERM') })
     const add = (b: Buffer) => { out += b.toString('utf8'); if (out.length > 4 * MAX_OUTPUT) out = out.slice(-2 * MAX_OUTPUT) }
     child.stdout.on('data', add)
     child.stderr.on('data', add)

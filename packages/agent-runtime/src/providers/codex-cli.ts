@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { LLMMessage, LLMResponse } from '@ai-worker/shared'
+import { trackModelProcess } from './live-process.js'
 
 /**
  * Codex through the locally installed Codex CLI (`codex exec`), using the ChatGPT
@@ -98,6 +99,7 @@ function runCli(cmd: string, args: string[], stdin: string): Promise<string> {
       delete env.CODEX_API_KEY
     }
     const child = spawn(cmd, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env })
+    trackModelProcess(child)
     let out = '', err = ''
     child.stdout.on('data', (d) => (out += d))
     child.stderr.on('data', (d) => (err += d))

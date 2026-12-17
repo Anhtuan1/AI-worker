@@ -18,6 +18,9 @@ import { SkillsTab } from './skills-tab.js'
 import { AgentsTab } from './agents-tab.js'
 import { Shell } from './shell.js'
 import { AgentComposer } from './agent-composer.js'
+import { LiveControls } from './live-controls.js'
+import { AgentThread } from './agent-thread.js'
+import { mergeRoster } from './roster.js'
 import { LoopPage } from './loop-page.js'
 import { FileEditors, fileIcon } from './editor.js'
 import { reg, host, syncPlugins, applyTheme, applyPrefs, currentTheme, notify, prefs } from './ext.js'
@@ -65,7 +68,8 @@ const _sidebarLeft   = new SidebarLeft(
       .catch(() => alert('Server unreachable'))
       .finally(loadApprovals)
   },
-  (project: string, id: string) => openRun(project, id)
+  (project: string, id: string) => openRun(project, id),
+  (id: AgentId, act) => controlAgent(id, act),
 )
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const _canvas = new Canvas(
@@ -73,6 +77,22 @@ const _canvas = new Canvas(
   state,
   (id: AgentId) => state.update({ selectedAgent: id })
 )
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const _agentThread = new AgentThread(document.getElementById('agent-thread')!, state, (text, to) => ws.say(text, to))
+const _liveControls = new LiveControls(
+  document.getElementById('live-controls')!,
+  state,
+  (id, act) => controlAgent(id, act),
+)
+
+function controlAgent(id: AgentId, act: 'pause' | 'resume' | 'skip'): void {
+  if (act === 'resume') { ws.resume(); return }
+  if (act === 'pause') { ws.pauseAgent(id); return }
+  const name = state.pipeline?.agents[id]?.name || id
+  if (!confirm(`Skip ${name}? This agent stops. The other agents continue.`)) return
+  ws.skipAgent(id)
+}
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const _terminalPanels = new TerminalPanels(document.getElementById('terminal-panels')!, state)
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -488,6 +508,19 @@ ws.on('init', (msg: any) => {
   } else renderSwitcher()
 })
 
+ws.on('agentChat', (msg: any) => {
+  const p = pipelines.get(keyOf(msg))
+  if (!p || !msg.text) return
+  p.chat = p.chat ?? []
+  const last = p.chat[p.chat.length - 1]
+  if (last && last.agentId === msg.agentId && last.at === msg.at && last.text === msg.text) return
+  p.chat.push({
+    agentId: msg.agentId, name: msg.name || msg.agentId, emoji: msg.emoji,
+    text: msg.text, to: msg.to, revision: msg.revision ?? 0, at: msg.at ?? Date.now(),
+  })
+  if (keyOf(msg) === watched) state.update({})
+})
+
 ws.on('log', (msg: any) => {
   const p = pipelines.get(keyOf(msg))
   p?.agents[msg.agentId]?.logs.push(msg.line)
@@ -502,9 +535,25 @@ ws.on('agentStatus', (msg: any) => {
 
 ws.on('pipelineStatus', (msg: any) => {
   const p = pipelines.get(keyOf(msg))
-  if (p) p.status = msg.status
+  if (p) {
+    p.status = msg.status
+    if ('heldAgent' in msg) p.heldAgent = msg.heldAgent || undefined
+  }
   if (keyOf(msg) === watched) state.update({})
   renderSwitcher()
+})
+
+ws.on('agentHold', (msg: any) => {
+  const p = pipelines.get(keyOf(msg))
+  if (p) p.heldAgent = msg.agentId || undefined
+  if (keyOf(msg) === watched) state.update({})
+})
+
+ws.on('roster', (msg: any) => {
+  const key = keyOf(msg)
+  const p = pipelines.get(key)
+  if (p && msg.state) mergeRoster(p, msg.state as PipelineState)
+  if (key === watched) state.update({})
 })
 
 const ended = (msg: any, status: 'done' | 'error') => {

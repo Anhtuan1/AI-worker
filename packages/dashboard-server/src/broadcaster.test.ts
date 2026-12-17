@@ -16,9 +16,12 @@ describe('Broadcaster', () => {
     bc.addClient(ws1 as any)
     bc.addClient(ws2 as any)
 
+    engine.emit('agentChat', { agentId: 'coder', name: 'Coder', text: 'Done.', revision: 0, at: 1 })
     engine.emit('log', { agentId: 'coder', line: 'hello' })
 
-    const msg = JSON.parse(ws1.send.mock.calls[0][0])
+    const chat = JSON.parse(ws1.send.mock.calls[0][0])
+    expect(chat).toEqual({ type: 'agentChat', agentId: 'coder', name: 'Coder', text: 'Done.', revision: 0, at: 1 })
+    const msg = JSON.parse(ws1.send.mock.calls[1][0])
     expect(msg).toEqual({ type: 'log', agentId: 'coder', line: 'hello' })
     expect(ws2.send).toHaveBeenCalled()
   })

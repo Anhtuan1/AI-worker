@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { LLMMessage, LLMResponse } from '@ai-worker/shared'
+import { trackModelProcess } from './live-process.js'
 
 /**
  * Grok through the locally installed Grok CLI (`grok -p`), using the grok.com login
@@ -98,6 +99,7 @@ function runCli(cmd: string, args: string[], stdin: string): Promise<string> {
     const env = { ...process.env }
     if (!process.env.GROK_CLI_USE_ENV_KEY) delete env.XAI_API_KEY
     const child = spawn(cmd, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env })
+    trackModelProcess(child)
     let out = '', err = ''
     child.stdout.on('data', (d) => (out += d))
     child.stderr.on('data', (d) => (err += d))

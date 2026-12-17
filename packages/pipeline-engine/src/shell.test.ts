@@ -6,7 +6,7 @@ import { BaseAgent, getTradePack } from '@ai-worker/agent-runtime'
 import type { AgentConfig, TradePack } from '@ai-worker/shared'
 import { PipelineEngine } from './engine.js'
 import { extractRuns, splitArgs, refuseReason, runCommand, shellPolicy } from './shell.js'
-import { rejected, scenarioPaths } from './trade-run.js'
+import { projectLayout, rejected, scenarioPaths, scenariosForTask } from './trade-run.js'
 
 class ScriptedAgent extends BaseAgent {
   inputs: string[] = []
@@ -30,6 +30,19 @@ describe('shell hand helpers', () => {
     expect(splitArgs('node tool.js patch x "C:\\a b\\p.json"')).toEqual(['node', 'tool.js', 'patch', 'x', 'C:\\a b\\p.json'])
     expect(splitArgs(`node -e 'console.log(1)' ""`)).toEqual(['node', '-e', 'console.log(1)', ''])
     expect(() => splitArgs('node "x')).toThrow(/quote/)
+  })
+
+  it('stops the child when the caller kills it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shell-kill-'))
+    try {
+      let kill: (() => void) | undefined
+      const pending = runCommand('node -e "setInterval(function(){}, 1000)"', policy(dir), {}, (k) => { kill = k })
+      await new Promise((r) => setTimeout(r, 80))
+      expect(typeof kill).toBe('function')
+      kill!()
+      const result = await pending
+      expect(result.code).not.toBe(0)
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 
   it('refuses shell operators and commands off the allowlist', () => {
@@ -180,13 +193,43 @@ describe('shell reminder when a model skips the runner', () => {
       },
     }
     const worker = new ScriptedAgent({ id: 'dev', name: 'Dev', hands: ['browser', 'shell'] }, [excuse, 'The scenario failed.'])
-    const result = await new PipelineEngine().startTrade({ pack, task: 't', models: { reasoning: 'x', fast: 'x' }, configDir: join(dir, 'cfg'), outputRoot: dir, agents: [worker] })
+    const result = await new PipelineEngine().startTrade({ pack, task: 'Check the member preferences screen', models: { reasoning: 'x', fast: 'x' }, configDir: join(dir, 'cfg'), outputRoot: dir, agents: [worker] })
     expect(worker.inputs).toHaveLength(1)
     const written = Object.values(result.outputs).join('\n')
     expect(written).toContain('scenarios/member-preferences.scenario.json')
     expect(written).toContain('RESULT: FAIL')
     expect(written).not.toContain('Write the ```run block now')
     expect(written).not.toContain('The scenario failed.')
+  })
+
+  it('does not run a scenario whose name is a different feature', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'shell-skip-scenario-'))
+    mkdirSync(join(dir, 'tools'))
+    writeFileSync(join(dir, 'tools', 'browser-run.mjs'), [
+      'const [cmd, file] = process.argv.slice(2)',
+      'if (cmd === "find") { console.log("scenarios/member-app-full.scenario.json"); console.log("scenarios/member-preferences.scenario.json"); process.exit(0) }',
+      'if (cmd === "run") { console.log("scenario: " + file); console.log("RESULT: FAIL"); process.exit(1) }',
+      'process.exit(2)',
+    ].join('\n'))
+    const excuse = 'Chưa thể chạy backend, Expo web app hoặc hai kịch bản preference trong phiên này: công cụ `shell` và `browser-run` không được cung cấp ở đây.'
+    const pack: TradePack = {
+      ...getTradePack('content'), checks: [], dir,
+      shell: {
+        cwd: dir, maxTurns: 2,
+        allow: [
+          'node \\{pack\\}/tools/browser-run\\.mjs find',
+          'node \\{pack\\}/tools/browser-run\\.mjs run [^ ]+( [^ ]+)?',
+        ],
+      },
+    }
+    const worker = new ScriptedAgent({ id: 'dev', name: 'Dev', hands: ['browser', 'shell'] }, [excuse, 'Looked at aicc-center only.'])
+    const result = await new PipelineEngine().startTrade({ pack, task: 'Add a member in aicc-center on localhost:8020', models: { reasoning: 'x', fast: 'x' }, configDir: join(dir, 'cfg'), outputRoot: dir, agents: [worker] })
+    expect(worker.inputs).toHaveLength(2)
+    expect(worker.inputs[1]).toContain('do not match this task')
+    expect(worker.inputs[1]).toContain('scenarios/member-preferences.scenario.json')
+    const written = Object.values(result.outputs).join('\n')
+    expect(written).not.toContain('scenario:')
+    expect(written).toContain('Looked at aicc-center only.')
   })
 
   it('asks a shell agent to write a command instead of launching the UI', async () => {
@@ -212,5 +255,26 @@ describe('scenario paths from find output', () => {
   it('keeps relative scenario files and drops escapes', () => {
     const text = 'scenarios/member-preferences.scenario.json\n../secret.scenario.json\n/tmp/x.scenario.json\nnotes.txt'
     expect(scenarioPaths(text)).toEqual(['scenarios/member-preferences.scenario.json'])
+  })
+
+  it('runs a scenario only when its name is the feature in the task', () => {
+    const listed = 'scenarios/member-app-full.scenario.json\nscenarios/member-preferences.scenario.json'
+    expect(scenariosForTask(listed, 'Add a member in aicc-center on localhost:8020')).toEqual([])
+    expect(scenariosForTask(listed, 'Check the member preferences screen')).toEqual(['scenarios/member-preferences.scenario.json'])
+  })
+})
+
+describe('project layout', () => {
+  it('names top-level folders and leaves private key files out', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'layout-'))
+    try {
+      mkdirSync(join(dir, 'aicc-center'))
+      writeFileSync(join(dir, 'id_ed25519'), 'secret')
+      const text = projectLayout(dir)
+      expect(text).toContain('aicc-center/')
+      expect(text).not.toContain('id_ed25519')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

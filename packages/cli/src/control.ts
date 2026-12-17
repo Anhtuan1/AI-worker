@@ -78,6 +78,8 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
       const r = await engine.startTrade({
         pack, task, configDir, models: modelsOf(configDir), projectRoot: p.path,
         overrides, outputRoot: join(configDir, 'output'),
+        // A full request is assigned by the router. One named agent keeps the fixed step.
+        route: !agent,
       })
       let note: string | undefined
       if (agent) {

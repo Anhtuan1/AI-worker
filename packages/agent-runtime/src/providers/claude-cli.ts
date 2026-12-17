@@ -1,5 +1,6 @@
 import { spawn } from 'child_process'
 import type { LLMMessage, LLMResponse } from '@ai-worker/shared'
+import { trackModelProcess } from './live-process.js'
 
 /**
  * Claude through the locally installed Claude Code CLI (`claude -p`), using the user's
@@ -70,6 +71,7 @@ function runCli(cmd: string, args: string[], stdin: string): Promise<string> {
       for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL']) delete env[k]
     }
     const child = spawn(cmd, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env })
+    trackModelProcess(child)
     let out = '', err = ''
     child.stdout.on('data', (d) => (out += d))
     child.stderr.on('data', (d) => (err += d))

@@ -3,6 +3,7 @@ import type { DashboardState } from './state.js'
 import { runBadge } from './api.js'
 import { colorOf, emojiOf, nameOf } from './agent-style.js'
 import type { AgentId } from '../../packages/shared/src/types.js'
+import { liveAgentActions, type AgentAct } from './agent-controls.js'
 
 const SOURCE_ICON: Record<string, string> = { github: '🐙', jira: '📌', figma: '🎨', slack: '💬' }
 
@@ -20,7 +21,8 @@ export class SidebarLeft {
     onSelectAgent: (id: AgentId) => void,
     onMarkRead: () => void = () => {},
     onDecide: (id: string, decision: 'approve' | 'reject') => void = () => {},
-    private onOpenRun: (project: string, id: string) => void = () => {}
+    private onOpenRun: (project: string, id: string) => void = () => {},
+    private onControl: (id: AgentId, act: AgentAct) => void = () => {},
   ) {
     this.el = el
     this.onShowQuestions = onShowQuestions
@@ -46,12 +48,14 @@ export class SidebarLeft {
         ${agents.map(([id, a]) => {
           const color = colorOf(id, a)
           const emoji = escapeHtml(emojiOf(id, a))
+          const acts = state.pipeline ? liveAgentActions(state.pipeline, id, a) : ''
           return `
             <div class="worker-item ${a.status}" data-agent="${id}">
               <div class="worker-dot dot-${dotClass(a.status)}"></div>
-              <div style="flex:1;overflow:hidden">
+              <div style="flex:1;min-width:0">
                 <div class="worker-name">${emoji} ${escapeHtml(nameOf(id, a))}</div>
                 <div class="worker-model" style="color:${color}66">${a.status}</div>
+                ${acts ? `<div class="worker-acts">${acts}</div>` : ''}
               </div>
             </div>
           `
@@ -138,7 +142,14 @@ export class SidebarLeft {
 
     // Click handlers
     this.el.querySelectorAll('.worker-item[data-agent]').forEach((el) => {
-      el.addEventListener('click', () => {
+      el.addEventListener('click', (e) => {
+        const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')
+        if (act?.dataset.act && act.dataset.agent) {
+          e.preventDefault()
+          e.stopPropagation()
+          this.onControl(act.dataset.agent as AgentId, act.dataset.act as AgentAct)
+          return
+        }
         const id = el.getAttribute('data-agent') as AgentId
         this.onSelectAgent(id)
       })

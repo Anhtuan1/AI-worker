@@ -106,7 +106,7 @@ export function startCommand(): Command {
       try {
         if (pack) {
           const models = company?.models ?? { reasoning: 'claude-sonnet-4-6', fast: 'claude-haiku-4-5' }
-          const result = await engine.startTrade({ pack, task, configDir, models, overrides: readAgentOverrides(configDir) })
+          const result = await engine.startTrade({ pack, task, configDir, models, overrides: readAgentOverrides(configDir), route: true })
           const failed = result.checks.filter((c) => c.status === 'fail')
           console.log(chalk.bold(`
 📁 ${result.outputDir}`))

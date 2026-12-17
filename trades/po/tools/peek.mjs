@@ -9,7 +9,7 @@
 // Private files are never shown: .env*, keys, .git, node_modules, backups, uploads, and every
 // pattern in .ai-worker/private.json (["data/users.json", "data/*.log", ...]).
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs'
-import { join, relative, resolve, sep } from 'path'
+import { dirname, join, relative, resolve, sep } from 'path'
 import { execFileSync } from 'child_process'
 
 const ROOT = process.cwd()
@@ -46,6 +46,51 @@ const depthOf = (v, fallback) => {
   return Number.isFinite(n) ? Math.min(6, Math.max(1, n)) : fallback
 }
 
+/** Folders under dir whose name matches the missing leaf, so a wrong guess can be corrected. */
+function findNamed(dir, name, depth, out) {
+  if (depth < 0 || out.length >= 8) return
+  let list = []
+  try { list = readdirSync(dir, { withFileTypes: true }) } catch { return }
+  for (const d of list.sort((x, y) => x.name.localeCompare(y.name))) {
+    if (!d.isDirectory()) continue
+    const p = join(dir, d.name)
+    const r = rel(p)
+    if (hidden(r)) continue
+    if (d.name.toLowerCase() === name.toLowerCase()) out.push(r + '/')
+    if (out.length >= 8) return
+    findNamed(p, name, depth - 1, out)
+  }
+}
+
+/** A missing tree target: name the closest real folder and any folder with the same name. */
+function explainMissing(dirArg, abs) {
+  const lines = [`error: no such folder: ${dirArg}`]
+  if (existsSync(abs) && statSync(abs).isFile()) {
+    lines.push('That path is a file. Use read.')
+    return lines.join('\n')
+  }
+  let cur = abs
+  while (cur !== ROOT && !existsSync(cur)) cur = dirname(cur)
+  if (!existsSync(cur) || !statSync(cur).isDirectory()) return lines.join('\n')
+  const near = rel(cur)
+  lines.push(`nearest folder: ${near ? near + '/' : '.'}`)
+  const kids = []
+  try {
+    for (const d of readdirSync(cur, { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name))) {
+      const r = rel(join(cur, d.name))
+      if (hidden(r)) continue
+      kids.push(d.isDirectory() ? `${r}/` : r)
+      if (kids.length >= 40) break
+    }
+  } catch { /* the nearest folder is enough */ }
+  if (kids.length) lines.push('inside it:', ...kids)
+  const want = String(dirArg).split('/').filter(Boolean).pop()
+  const hits = []
+  if (want && !/^\d+$/.test(want)) findNamed(cur, want, 5, hits)
+  if (hits.length) lines.push('same name:', ...hits)
+  return lines.join('\n')
+}
+
 try {
   if (cmd === 'tree') {
     // `tree 2` used to look for a folder named "2" and print (empty). A number is a depth.
@@ -55,7 +100,7 @@ try {
     else if (a2 && /^\d+$/.test(a2)) depth = depthOf(a2, 2)
     const abs = safe(dirArg)
     if (!existsSync(abs) || !statSync(abs).isDirectory()) {
-      console.log(`error: no such folder: ${dirArg}`)
+      console.log(explainMissing(dirArg, abs))
       process.exitCode = 1
     } else {
       const out = []; walk(abs, depth, out); console.log(out.join('\n') || '(empty)')

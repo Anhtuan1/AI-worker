@@ -15,13 +15,16 @@ export class Broadcaster {
   attach(engine: PipelineEngine, key?: string): void {
     const tag = (m: object) => this.broadcast(key ? { ...m, runKey: key } : m)
     engine.on('log', (data) => tag({ type: 'log', ...data }))
+    engine.on('agentChat', (data) => tag({ type: 'agentChat', ...data }))
     engine.on('agentStatus', (data) => tag({ type: 'agentStatus', ...data }))
     engine.on('pipelineStatus', (data) => tag({ type: 'pipelineStatus', ...data }))
     engine.on('done', (data) => tag({ type: 'done', ...data }))
     engine.on('error', (data) => tag({ type: 'error', ...data }))
     engine.on('start', (state) => tag({ type: 'init', state }))
-    engine.on('paused',  () => tag({ type: 'pipelineStatus', status: 'paused' }))
-    engine.on('resumed', () => tag({ type: 'pipelineStatus', status: 'running' }))
+    engine.on('roster', (state) => tag({ type: 'roster', state }))
+    engine.on('paused', (data?: { heldAgent?: string }) => tag({ type: 'pipelineStatus', status: 'paused', heldAgent: data?.heldAgent ?? null }))
+    engine.on('resumed', () => tag({ type: 'pipelineStatus', status: 'running', heldAgent: null }))
+    engine.on('agentHold', (data?: { agentId?: string | null }) => tag({ type: 'agentHold', agentId: data?.agentId ?? null }))
   }
 
   addClient(ws: AnyWs): void {

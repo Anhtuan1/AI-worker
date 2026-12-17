@@ -164,6 +164,7 @@ function statusIcon(status: AgentStatus): string {
   if (status === 'done')    return '✓'
   if (status === 'error')   return '✗'
   if (status === 'waiting') return '◐'
+  if (status === 'skipped') return '–'
   return '○'
 }
 

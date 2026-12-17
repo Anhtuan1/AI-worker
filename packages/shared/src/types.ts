@@ -3,7 +3,7 @@ export type CoreAgentId = 'pm' | 'po' | 'planner' | 'coder' | 'reviewer' | 'repo
 /** Any agent id: a core agent, or one declared by a trade pack (e.g. 'bookkeeper', 'editor') */
 export type AgentId = CoreAgentId | (string & {})
 export type ProviderName = 'anthropic' | 'openai' | 'google' | 'ollama' | 'claude-cli' | 'deepseek' | 'xai' | 'grok-cli' | 'codex-cli'
-export type AgentStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error'
+export type AgentStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error' | 'skipped'
 export type PresetName = 'dev' | 'report' | 'video' | 'full' | 'custom'
 export type QuestionPriority = 'low' | 'medium' | 'high'
 export type RuleType = 'dependency' | 'retry' | 'timeout'
@@ -70,6 +70,19 @@ export interface PendingQuestion {
   answer?: string
 }
 
+/** One reply shown in the live conversation between agents. */
+export interface AgentChatLine {
+  agentId: AgentId
+  name: string
+  emoji?: string
+  text: string
+  /** Set when the owner addresses one person. Empty means the whole team. */
+  to?: AgentId
+  /** 0 is the first turn. Later turns are revisions after a failed check. */
+  revision: number
+  at: number
+}
+
 export interface AgentStateEntry {
   agentId: AgentId
   status: AgentStatus
@@ -91,10 +104,14 @@ export interface PipelineState {
   trade?: string
   task: string
   status: 'running' | 'paused' | 'done' | 'error'
+  /** Agent a live pause is waiting on */
+  heldAgent?: AgentId
   /** Folder holding this run's outputs and extracted files */
   outputDir?: string
   startedAt: number
   agents: Record<AgentId, AgentStateEntry>
+  /** Replies agents have posted during this run, in order. */
+  chat?: AgentChatLine[]
   pendingQuestions: PendingQuestion[]
 }
 
