@@ -1,6 +1,7 @@
 import { spawn } from 'child_process'
 import type { LLMMessage, LLMResponse } from '@ai-worker/shared'
-import { sessionIdOf, type CliCall } from '../cli-call.js'
+import { tmpdir } from 'os'
+import { sessionCwd, sessionIdOf, type CliCall } from '../cli-call.js'
 import { trackModelProcess } from './live-process.js'
 
 /**
@@ -15,7 +16,8 @@ export const claudeCliProvider = {
   providerName: 'claude-cli' as const,
   async complete(model: string, messages: LLMMessage[], call?: CliCall): Promise<LLMResponse> {
     const { args, stdin } = buildClaudeCliCall(model, messages, call)
-    const out = await runCli(process.env.CLAUDE_CLI_PATH || 'claude', args, stdin)
+    // Not the server's own folder: the model would take it for the project (it has no tools to look anyway)
+    const out = await runCli(process.env.CLAUDE_CLI_PATH || 'claude', args, stdin, sessionCwd(call?.cwd, tmpdir()))
     const parsed = parseClaudeCliOutput(out)
     const sessionId = parsed.sessionId || sessionIdOf(call?.resumeSessionId) || sessionIdOf(call?.newSessionId)
     return sessionId ? { ...parsed, sessionId } : parsed
@@ -77,14 +79,14 @@ export function parseClaudeCliOutput(stdout: string): LLMResponse {
   throw new Error(`claude CLI returned no result. Output: ${stdout.slice(-300)}`)
 }
 
-function runCli(cmd: string, args: string[], stdin: string): Promise<string> {
+function runCli(cmd: string, args: string[], stdin: string, cwd: string): Promise<string> {
   return new Promise((resolve, reject) => {
     // Use the CLI's own login: API-key variables loaded from .env (often placeholders) would override it
     const env = { ...process.env }
     if (!process.env.CLAUDE_CLI_USE_ENV_KEY) {
       for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL']) delete env[k]
     }
-    const child = spawn(cmd, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env })
+    const child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env })
     trackModelProcess(child)
     let out = '', err = ''
     child.stdout.on('data', (d) => (out += d))

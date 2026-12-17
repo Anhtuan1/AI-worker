@@ -5,7 +5,7 @@ import type { BaseAgent } from '@ai-worker/agent-runtime'
 import { PipelineStateManager } from './state.js'
 import { RulesEngine } from './rules-engine.js'
 import { addLessons, extractLessons, lessonsFor } from './lessons.js'
-import { basename, join } from 'path'
+import { basename, join, relative } from 'path'
 import { mkdirSync, writeFileSync } from 'fs'
 import { randomUUID } from 'crypto'
 import { ArtifactSet, claimsRunnerMissing, composeInput, ensureBrowserVerdict, needsShellNudge, projectLayout, rejected, saveStep, scenarioPaths, scenariosForTask, writeSummary, type StepRecord } from './trade-run.js'
@@ -16,6 +16,7 @@ import { mergeNotes } from './redo.js'
 import { isUsageLimit } from './usage-limit.js'
 import { chainPlan, clarifyPrompt, clarifyRequirement, cloneConfig, clampConfig, fallbackPlan, parseClarifiedBrief, parseRoutePlan, routerConfig, routerPrompt, type RoutePlan, type RouteSpawnSpec } from './router.js'
 import { chatText } from './chat.js'
+import { buildPreview, deliveredDiff } from './preview.js'
 
 export interface TradeRunOptions {
   pack: TradePack
@@ -240,9 +241,30 @@ export class PipelineEngine extends EventEmitter {
       const packChecks = agent.config.receivesChecks ? artifacts.check(pack) : undefined
       const checks = packChecks ? [...packChecks, ...machine] : undefined
       const own = agent.config.shellAllow
-      const shell = policy && agent.config.hands?.includes('shell')
+      let shell = policy && agent.config.hands?.includes('shell')
         ? (own ? { ...policy, allow: own.map((r) => new RegExp(`^(?:${r})$`)) } : policy)
         : undefined
+      // A checker judges the delivered files, which reach the project only when the owner applies the run.
+      // Its commands run in a preview copy with those files written over the project.
+      let previewNote = ''
+      if (agent.config.receivesChecks && artifacts.all().length) {
+        const root = options.projectRoot ?? join(configDir, '..')
+        const diff = deliveredDiff(root, vars.deliverables)
+        let where = 'The project folder still has the old code: delivered files are written to it only after the owner approves this run. Judge the delivered files. Do not reject because the project folder is unchanged.'
+        if (shell && agent.config.hands?.includes('browser')) {
+          // The browser runner only takes scenarios inside its working folder, so the tester stays in the project
+          where += ' Your commands run in the project folder, so `npm test` there tests the old code: the reviewer runs the tests on the delivered files. Do not reject because of a unit test failing in the project folder.'
+        } else if (shell) {
+          const built = buildPreview(root, vars.deliverables, join(outputDir, 'preview'))
+          if (built.ok) {
+            shell = { ...shell, cwd: join(built.dir, relative(root, shell.cwd)) }
+            where += ` Your commands run in a preview copy of the project with the delivered files already written in, so \`npm test\` and peek show the code as it will be. git status and git diff do not work there: the changes are below.`
+          } else {
+            where += ` No preview copy this time (${built.reason}): your commands see the old project.`
+          }
+        }
+        previewNote = `\n\n# Delivered changes (not yet in the project)\n${where}\n\`\`\`diff\n${diff}\n\`\`\``
+      }
       // Flow: the agent reads only the agents it is connected to (and its own earlier rounds)
       const from = agent.config.from
       const linked = new Set(priorIds)
@@ -256,7 +278,7 @@ export class PipelineEngine extends EventEmitter {
           : ''
       }
       const detail = skillsForTask(agent.config.skillCards, stepTask ?? task)
-      const input = composeInput(stepTask ?? task, seen, agent, checks, feedback, shell && { deliverables: vars.deliverables, output: vars.output, cwd: shell.cwd, allow: own ?? pack.shell!.allow, layout: projectLayout(shell.cwd) }, rules, agent.config.receivesChecks ? [] : lessonsFor(configDir, pack.id, agent.config.id), ownerLines, detail, this.workThread)
+      const input = composeInput(stepTask ?? task, seen, agent, checks, feedback, shell && { deliverables: vars.deliverables, output: vars.output, cwd: shell.cwd, allow: own ?? pack.shell!.allow, layout: projectLayout(shell.cwd) }, rules, agent.config.receivesChecks ? [] : lessonsFor(configDir, pack.id, agent.config.id), ownerLines, detail, this.workThread) + previewNote
       let output = await this.runWithRetry(agent, input)
       const files = artifacts.add(output)
       // A browser agent that never writes a command still gets the runner. Other agents

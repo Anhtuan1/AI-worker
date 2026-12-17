@@ -465,8 +465,22 @@ function candidateRoots() {
   return roots
 }
 
+/** An installed Chrome or Edge, for playwright-core (which downloads no browser of its own). */
+export function systemBrowser() {
+  const env = process.env
+  const list = process.platform === 'win32'
+    ? [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].filter(Boolean).flatMap((base) => [
+        join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        join(base, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      ])
+    : process.platform === 'darwin'
+      ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Chromium.app/Contents/MacOS/Chromium']
+      : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge', '/snap/bin/chromium']
+  return list.find((f) => existsSync(f))
+}
+
 export function loadChromium() {
-  const names = ['playwright', 'patchright']
+  const names = ['playwright', 'patchright', 'playwright-core']
   for (const root of candidateRoots()) {
     for (const name of names) {
       try {
@@ -478,12 +492,13 @@ export function loadChromium() {
         const fromEnv = process.env.AI_WORKER_BROWSER_PATH
         const executablePath = (fromEnv && existsSync(fromEnv) && fromEnv)
           || (pinned && existsSync(pinned) && pinned)
+          || systemBrowser()
           || undefined
         return { chromium, via: `${name} (${root})`, executablePath }
       } catch { /* try the next package */ }
     }
   }
-  throw new Error('No playwright or patchright module found. Install playwright, or open the editor once so its browser runtime is recorded.')
+  throw new Error('No playwright, patchright or playwright-core module found. Run pnpm install in AI-worker, install playwright, or open the editor once so its browser runtime is recorded.')
 }
 
 function locator(page, target) {

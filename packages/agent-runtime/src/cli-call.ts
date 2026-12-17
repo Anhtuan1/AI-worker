@@ -20,6 +20,7 @@ export function sessionIdOf(value: unknown): string | undefined {
 
 /** A caller-supplied directory, or nothing when it could escape. */
 export function sessionCwd(cwd: string | undefined, fallback: string): string {
-  if (!cwd || !cwd.startsWith('/') || cwd.split('/').includes('..')) return fallback
+  // POSIX /x/y or Windows C:\x\y (either slash); never a relative path or one that climbs with ..
+  if (!cwd || !(cwd.startsWith('/') || /^[A-Za-z]:[\\/]/.test(cwd)) || cwd.split(/[\\/]/).includes('..')) return fallback
   return cwd
 }

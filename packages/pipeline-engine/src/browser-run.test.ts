@@ -272,7 +272,16 @@ describe('browser simulator', () => {
     ])
   })
 
-  it('starts a pnpm script without letting pnpm reinstall first', () => {
+  it('tells pnpm not to reinstall before a launched script', () => {
+    const previous = process.env.pnpm_config_verify_deps_before_run
+    process.env.pnpm_config_verify_deps_before_run = 'install'
+    expect(launchEnv(9, 'pnpm').pnpm_config_verify_deps_before_run).toBe('false')
+    if (previous == null) delete process.env.pnpm_config_verify_deps_before_run
+    else process.env.pnpm_config_verify_deps_before_run = previous
+  })
+
+  // The stand-in pnpm is a /bin/sh script found through a ':'-separated PATH
+  it.skipIf(process.platform === 'win32')('starts a pnpm script without letting pnpm reinstall first', () => {
     dir = mkdtempSync(join(tmpdir(), 'browser-pnpm-'))
     writeFileSync(join(dir, 'pnpm'), '#!/bin/sh\necho "VERIFY:$pnpm_config_verify_deps_before_run"\nexit 1\n')
     chmodSync(join(dir, 'pnpm'), 0o755)
@@ -289,11 +298,6 @@ describe('browser simulator', () => {
     expect(r.stdout).toContain('VERIFY:false')
     expect(r.stdout).toMatch(/app exited 1/)
     expect(r.stdout).toMatch(/RESULT: FAIL/)
-    const previous = process.env.pnpm_config_verify_deps_before_run
-    process.env.pnpm_config_verify_deps_before_run = 'install'
-    expect(launchEnv(9, 'pnpm').pnpm_config_verify_deps_before_run).toBe('false')
-    if (previous == null) delete process.env.pnpm_config_verify_deps_before_run
-    else process.env.pnpm_config_verify_deps_before_run = previous
   })
 
   it('launches a local app, fuzzes inputs, and writes the report folder', () => {

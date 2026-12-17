@@ -38,7 +38,8 @@
       ],
       "hands": [
         "text",
-        "repo"
+        "repo",
+        "shell"
       ],
       "color": "#00ccff"
     },
@@ -53,7 +54,8 @@
         "fs_write"
       ],
       "hands": [
-        "repo"
+        "repo",
+        "shell"
       ],
       "color": "#0088ff"
     },
@@ -68,7 +70,8 @@
       ],
       "hands": [
         "text",
-        "repo"
+        "repo",
+        "shell"
       ],
       "color": "#ff6600",
       "receivesChecks": true
@@ -127,11 +130,17 @@
   "shell": {
     "cwd": ".",
     "allow": [
+      "node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,4}",
       "node \\{pack\\}/tools/browser-run\\.mjs find",
-      "node \\{pack\\}/tools/browser-run\\.mjs run [^ ]+( [^ ]+)?"
+      "node \\{pack\\}/tools/browser-run\\.mjs run [^ ]+( [^ ]+)?",
+      "php -l [^ ]+",
+      "node --check [^ ]+",
+      "git(?: -C [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*)? (?:status|diff)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,3}",
+      "(?:pnpm|npm)(?: --(?:dir|prefix) [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*)? (?:test|run (?:(?:test|qa|i18n)(?::(?!(?:watch|ui|report|headed|debug|docker)\\b)[A-Za-z0-9_-]+)*|lint|typecheck|build))(?: (?:(?!.*\\.\\.)[^\\s\"']+)){0,4}",
+      "node --test(?: [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*\\.(?:mjs|cjs|js|ts)){0,6}"
     ],
     "timeoutSec": 180,
-    "maxTurns": 4
+    "maxTurns": 6
   },
   "starterTasks": [
     "Add a REST endpoint for user sign-up with validation and tests",

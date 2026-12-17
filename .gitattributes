@@ -1,0 +1,3 @@
+# Scripts with a shebang must keep LF: a CR after "#!/usr/bin/env node" breaks loading them on Windows checkouts
+trades/**/*.mjs text eol=lf
+packages/cli/src/index.ts text eol=lf

@@ -64,6 +64,9 @@ export function tradeAgentConfigs(
     const o = overrides[id] ?? {}
     const merged = { ...base, ...o }
     if (o.model && !o.provider) merged.provider = providerOf(o.model)
+    // "repo" means the agent reads the project. The engine reads only through the shell hand (peek.mjs), and
+    // agents/<id>.json files written by older versions copied hands without it, which left the agent blind.
+    if (pack.shell && merged.hands?.includes('repo') && !merged.hands.includes('shell')) merged.hands = [...merged.hands, 'shell']
     // The project's own instructions replace the pack's; the file convention always stays
     if (o.instructions) merged.instructions = [o.instructions, FILE_CONVENTION].join('\n\n')
     if (o.skillsText) merged.instructions = `${merged.instructions}\n\n# Skills\n${o.skillsText}`

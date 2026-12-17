@@ -282,10 +282,13 @@ export function machineFacts(output: string, root: string): string[] {
 }
 
 function toRel(raw: string, root: string): string | undefined {
-  let text = raw.trim().replace(/^['"]|['"]$/g, '').replace(/\/+$/, '')
-  const base = root.replace(/\/+$/, '')
-  if (base && (text === base || text.startsWith(base + '/'))) text = text.slice(base.length + 1)
-  if (!text || text.length > 180 || text.startsWith('/') || text.includes('\\') || text.split('/').includes('..')) return undefined
+  // Windows tools print C:\proj\src\a.ts: compare with forward slashes, drive letter in any case
+  let text = raw.trim().replace(/^['"]|['"]$/g, '').replace(/\\/g, '/').replace(/\/+$/, '')
+  const base = root.replace(/\\/g, '/').replace(/\/+$/, '')
+  const winDrive = /^[A-Za-z]:\//.test(base)
+  const same = (a: string, b: string) => (winDrive ? a.toLowerCase() === b.toLowerCase() : a === b)
+  if (base && (same(text, base) || same(text.slice(0, base.length + 1), base + '/'))) text = text.slice(base.length + 1)
+  if (!text || text.length > 180 || text.startsWith('/') || /^[A-Za-z]:/.test(text) || text.split('/').includes('..')) return undefined
   if (!/^[A-Za-z0-9_@./-]+$/.test(text)) return undefined
   if (/(^|\/)\.env($|\.)|(^|\/)\.git($|\/)|private\.json|(^|\/)id_(rsa|ed25519|dsa|ecdsa)(\.|$)|(^|\/)[^/]+\.(pem|key|p12)$/i.test(text)) return undefined
   return text
