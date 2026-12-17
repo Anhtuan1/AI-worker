@@ -8,6 +8,7 @@ const FILE_CONVENTION = [
   '…content…',
   '```',
   'Everything outside such blocks is your working note for the next agent.',
+  'To withdraw a file you delivered in an earlier round, list its path in a ```drop block (one path per line). It only removes it from this delivery, never from the project.',
 ].join('\n')
 
 /** Generic agent for trade packs: its behaviour comes from the pack, not from a class per role. */

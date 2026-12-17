@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { RUNNER_EXCUSE } from './lessons.js'
 import { extractRuns } from './shell.js'
 import type { CheckResult, TradePack } from '@ai-worker/shared'
-import { extractFiles, writeArtifacts, runChecks, formatChecks } from '@ai-worker/agent-runtime'
+import { extractFiles, safeRelPath, writeArtifacts, runChecks, formatChecks } from '@ai-worker/agent-runtime'
 import type { Artifact, BaseAgent } from '@ai-worker/agent-runtime'
 import { agentWroteRuler, priorRulerHashes, transcriptGrade, type RulerContext } from './ui-check.js'
 
@@ -147,11 +147,28 @@ export function ensureBrowserVerdict(output: string, hands: string[] | undefined
 }
 
 /** Accumulates delivered files across steps and writes them under <outputDir>/deliverables. */
+/** Paths in ```drop blocks, one per line: delivered files to withdraw from this run. */
+export function extractDrops(output: string): string[] {
+  const out: string[] = []
+  for (const m of output.matchAll(/```drop[^\n]*\n([\s\S]*?)```/g)) {
+    for (const line of m[1].split('\n')) {
+      const rel = line.trim() && !line.trim().startsWith('#') ? safeRelPath(line.trim()) : null
+      if (rel) out.push(rel)
+    }
+  }
+  return out
+}
+
 export class ArtifactSet {
   private files = new Map<string, Artifact>()
   constructor(private readonly outputDir: string) {}
 
   add(output: string): string[] {
+    // A ```drop block withdraws files delivered in an earlier round. It never touches the project.
+    for (const rel of extractDrops(output)) {
+      if (!this.files.delete(rel)) continue
+      try { rmSync(join(this.outputDir, 'deliverables', rel), { force: true }) } catch { /* already gone */ }
+    }
     const found = extractFiles(output)
     for (const f of found) this.files.set(f.path, f)
     return writeArtifacts(join(this.outputDir, 'deliverables'), found)
