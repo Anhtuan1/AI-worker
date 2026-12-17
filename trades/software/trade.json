@@ -41,7 +41,15 @@
         "repo",
         "shell"
       ],
-      "color": "#00ccff"
+      "color": "#00ccff",
+      "shellAllow": [
+        "node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,4}",
+        "php -l [^ ]+",
+        "node --check [^ ]+",
+        "git(?: -C [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*)? (?:status|diff)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,3}",
+        "(?:pnpm|npm)(?: --(?:dir|prefix) [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*)? (?:test|run (?:(?:test|qa|i18n)(?::(?!(?:watch|ui|report|headed|debug|docker)\\b)[A-Za-z0-9_-]+)*|lint|typecheck|build))(?: (?:(?!.*\\.\\.)[^\\s\"']+)){0,4}",
+        "node --test(?: [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*\\.(?:mjs|cjs|js|ts)){0,6}"
+      ]
     },
     {
       "id": "coder",
@@ -57,7 +65,15 @@
         "repo",
         "shell"
       ],
-      "color": "#0088ff"
+      "color": "#0088ff",
+      "shellAllow": [
+        "node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,4}",
+        "php -l [^ ]+",
+        "node --check [^ ]+",
+        "git(?: -C [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*)? (?:status|diff)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,3}",
+        "(?:pnpm|npm)(?: --(?:dir|prefix) [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*)? (?:test|run (?:(?:test|qa|i18n)(?::(?!(?:watch|ui|report|headed|debug|docker)\\b)[A-Za-z0-9_-]+)*|lint|typecheck|build))(?: (?:(?!.*\\.\\.)[^\\s\"']+)){0,4}",
+        "node --test(?: [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*\\.(?:mjs|cjs|js|ts)){0,6}"
+      ]
     },
     {
       "id": "reviewer",
@@ -74,7 +90,15 @@
         "shell"
       ],
       "color": "#ff6600",
-      "receivesChecks": true
+      "receivesChecks": true,
+      "shellAllow": [
+        "node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,4}",
+        "php -l [^ ]+",
+        "node --check [^ ]+",
+        "git(?: -C [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*)? (?:status|diff)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,3}",
+        "(?:pnpm|npm)(?: --(?:dir|prefix) [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*)? (?:test|run (?:(?:test|qa|i18n)(?::(?!(?:watch|ui|report|headed|debug|docker)\\b)[A-Za-z0-9_-]+)*|lint|typecheck|build))(?: (?:(?!.*\\.\\.)[^\\s\"']+)){0,4}",
+        "node --test(?: [A-Za-z0-9_@][A-Za-z0-9._@-]*(?:/[A-Za-z0-9_@][A-Za-z0-9._@-]*)*\\.(?:mjs|cjs|js|ts)){0,6}"
+      ]
     },
     {
       "id": "tester",

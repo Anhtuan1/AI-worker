@@ -38,6 +38,16 @@ describe('software pack', () => {
     expect(ok('node --test')).toBe(true)
     expect(ok('git diff')).toBe(true)
   })
+  it('keeps the browser runner for the tester only (a planner probe wrote reports into the project)', () => {
+    for (const id of ['planner', 'coder', 'reviewer']) {
+      const own: RegExp[] = pack.agents.find((a: { id: string }) => a.id === id).shellAllow.map((r: string) => new RegExp(`^(?:${r})$`))
+      expect(own.some((r) => r.test('node {pack}/tools/browser-run.mjs find'))).toBe(false)
+      expect(own.some((r) => r.test('node {pack}/tools/peek.mjs read src/a.js'))).toBe(true)
+      expect(own.some((r) => r.test('npm test'))).toBe(true)
+    }
+    expect(pack.agents.find((a: { id: string }) => a.id === 'tester').shellAllow).toBeUndefined()
+    expect(ok('node {pack}/tools/browser-run.mjs find')).toBe(true)
+  })
   it('still refuses installs, pushes and climbing paths', () => {
     for (const cmd of ['npm install left-pad', 'git push', 'git commit -m x', 'node ../x.js', 'npm run test ../../x']) expect(ok(cmd)).toBe(false)
   })
