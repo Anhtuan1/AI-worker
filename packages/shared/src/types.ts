@@ -30,8 +30,10 @@ export interface AgentConfig {
   shellAllow?: string[]
   /** Skill ids from the skill library, attached by the owner */
   skills?: string[]
-  /** Text of those skills (filled by the CLI when it loads the project) */
+  /** Routing lines for those skills (name plus when to use them). The body is separate. */
   skillsText?: string
+  /** Full skill records. The engine adds a body only when the task matches. */
+  skillCards?: SkillCard[]
   /** Flow: earlier agents whose results this agent reads (default: every earlier agent) */
   from?: AgentId[]
   /** Flow, reviewers: who revises after a rejection */
@@ -128,9 +130,19 @@ export interface LLMMessage {
   images?: LLMImage[]
 }
 
+export interface SkillCard {
+  id: string
+  name: string
+  /** One line: Use when … Don't use when … */
+  brief: string
+  body: string
+}
+
 export interface LLMResponse {
   content: string
   tokensUsed: number
+  /** Local CLI session to resume next time. Only a UUID is kept. */
+  sessionId?: string
 }
 
 export type IntegrationId = 'github' | 'jira' | 'figma' | 'slack'

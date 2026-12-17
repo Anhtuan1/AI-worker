@@ -25,7 +25,7 @@ export function clearChat(configDir: string, trade: string, agent: string): void
 export async function chatWithAgent(configDir: string, projectRoot: string, trade: string, agentId: string, text: string): Promise<ChatMessage[]> {
   if (!text.trim()) throw new Error('Enter a message')
   const pack = getTradePack(trade, [projectTradesDir(configDir)])
-  const cfg = tradeAgentConfigs(pack, readCompany(configDir)?.models ?? FALLBACK, readAgentOverrides(configDir)).find((c) => c.id === agentId)
+  const cfg = tradeAgentConfigs(pack, readCompany(configDir)?.models ?? FALLBACK, readAgentOverrides(configDir, pack.pipeline)).find((c) => c.id === agentId)
   if (!cfg) throw new Error(`No such agent "${agentId}" trong ${trade}`)
   const rules = RulesEngine.fromConfigDir(configDir).getBusinessRules().filter((r) => r.enabled !== false && (!r.trade || r.trade === pack.id)).map((r) => r.description)
   const policy = pack.shell && cfg.hands?.includes('shell') ? shellPolicy(pack.shell, projectRoot) : undefined

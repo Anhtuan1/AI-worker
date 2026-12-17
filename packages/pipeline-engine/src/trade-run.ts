@@ -93,10 +93,12 @@ export function projectLayout(cwd: string): string {
   ].join(' ')
 }
 
-export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent, checks?: CheckResult[], feedback?: string, shell?: ShellBrief, rules: string[] = [], lessons: string[] = [], owner: string[] = []): string {
+export function composeInput(task: string, steps: StepRecord[], agent: BaseAgent, checks?: CheckResult[], feedback?: string, shell?: ShellBrief, rules: string[] = [], lessons: string[] = [], owner: string[] = [], skills = '', thread = ''): string {
   const parts = [`# Task\n${task}`]
+  if (thread.trim()) parts.push(`# Work thread\nThis task lives across runs. Read the thread. Do not open a path the thread says does not exist.\n${thread.trim()}`)
   if (rules.length) parts.push(`# Rules you must follow (set by the owner)\n${rules.map((r) => `- ${r}`).join('\n')}`)
   if (lessons.length) parts.push(`# Lessons from earlier reviews (reviewers rejected these before; do not repeat them)\n${lessons.map((r) => `- ${r}`).join('\n')}`)
+  if (skills.trim()) parts.push(`# Skills for this task\n${skills.trim()}\nUse these only for this task. The short list in your instructions names the other skills.`)
   if (steps.length) {
     parts.push('# Work so far')
     for (const s of steps) {

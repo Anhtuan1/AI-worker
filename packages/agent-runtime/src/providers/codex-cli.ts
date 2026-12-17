@@ -1,8 +1,9 @@
 import { spawn } from 'child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { LLMMessage, LLMResponse } from '@ai-worker/shared'
+import { sessionCwd, sessionIdOf, type CliCall } from '../cli-call.js'
 import { trackModelProcess } from './live-process.js'
 
 /**
@@ -16,10 +17,11 @@ import { trackModelProcess } from './live-process.js'
  */
 export const codexCliProvider = {
   providerName: 'codex-cli' as const,
-  async complete(model: string, messages: LLMMessage[]): Promise<LLMResponse> {
+  async complete(model: string, messages: LLMMessage[], call?: CliCall): Promise<LLMResponse> {
     const dir = mkdtempSync(join(tmpdir(), 'ai-worker-codex-'))
+    if (call?.cwd) mkdirSync(call.cwd, { recursive: true })
     try {
-      const { args, stdin, images } = buildCodexCliCall(model, messages, dir)
+      const { args, stdin, images } = buildCodexCliCall(model, messages, dir, call)
       for (let i = 0; i < images.length; i++) {
         const img = images[i]
         const ext = EXT[img.mediaType] ?? 'png'
@@ -29,7 +31,9 @@ export const codexCliProvider = {
         args.splice(at, 0, '-i', file)
       }
       const out = await runCli(process.env.CODEX_CLI_PATH || 'codex', args, stdin)
-      return parseCodexCliOutput(out)
+      const parsed = parseCodexCliOutput(out)
+      const sessionId = parsed.sessionId || sessionIdOf(call?.resumeSessionId) || sessionIdOf(call?.newSessionId)
+      return sessionId ? { ...parsed, sessionId } : parsed
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -43,7 +47,7 @@ const DISABLED_FEATURES = [
   'shell_tool', 'unified_exec', 'web_search_request', 'browser_use', 'computer_use', 'multi_agent', 'goals', 'view_image',
 ]
 
-export function buildCodexCliCall(model: string, messages: LLMMessage[], cwd = tmpdir()): { args: string[]; stdin: string; images: NonNullable<LLMMessage['images']> } {
+export function buildCodexCliCall(model: string, messages: LLMMessage[], cwd = tmpdir(), call?: CliCall): { args: string[]; stdin: string; images: NonNullable<LLMMessage['images']> } {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
   const chat = messages.filter((m) => m.role !== 'system')
   const last = chat[chat.length - 1]
@@ -52,16 +56,20 @@ export function buildCodexCliCall(model: string, messages: LLMMessage[], cwd = t
     + (earlier ? `Conversation so far:\n${earlier}\n\n` : '')
     + (last?.content ?? '')
   const id = model.replace(/^codex-cli\/?/, '')
+  const resume = sessionIdOf(call?.resumeSessionId)
+  const fresh = sessionIdOf(call?.newSessionId)
+  const work = sessionCwd(call?.cwd, cwd)
   const args = [
     'exec',
+    ...(resume ? ['resume', resume, '--all'] : []),
     '--json',
     '--color', 'never',
-    '--ephemeral',
+    ...(resume || fresh ? [] : ['--ephemeral']),
     '--skip-git-repo-check',
     '--ignore-user-config',
     '--ignore-rules',
     '--sandbox', 'read-only',
-    '-C', cwd,
+    '-C', work,
     '-m', !id || id === 'default' ? 'gpt-6-luna' : id,
     ...DISABLED_FEATURES.flatMap((f) => ['--disable', f]),
     '-',
@@ -74,9 +82,11 @@ export function parseCodexCliOutput(stdout: string): LLMResponse {
   let text = ''
   let usage = 0
   let failed = ''
+  let sessionId: string | undefined
   for (const line of lines) {
     let j: any
     try { j = JSON.parse(line) } catch { continue }
+    sessionId = sessionIdOf(j.thread_id) || sessionIdOf(j.session_id) || sessionIdOf(j.sessionId) || sessionId
     if (j.type === 'error') failed = String(j.message || j.error || 'error')
     if (j.type === 'turn.failed') failed = String(j.error?.message || j.message || 'turn failed')
     if (j.type === 'item.completed' && j.item?.type === 'agent_message') text = String(j.item.text ?? '')
@@ -88,7 +98,7 @@ export function parseCodexCliOutput(stdout: string): LLMResponse {
   }
   if (failed) throw new Error(`codex CLI: ${failed}`)
   if (!text) throw new Error(`codex CLI returned no result. Output: ${stdout.slice(-300)}`)
-  return { content: text, tokensUsed: usage }
+  return sessionId ? { content: text, tokensUsed: usage, sessionId } : { content: text, tokensUsed: usage }
 }
 
 function runCli(cmd: string, args: string[], stdin: string): Promise<string> {

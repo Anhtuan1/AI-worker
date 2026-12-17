@@ -22,6 +22,26 @@ describe('codex CLI provider', () => {
     expect(stdin.endsWith('Hi')).toBe(true)
   })
 
+  it('resumes without ephemeral mode and keeps the sandbox read-only', () => {
+    const id = '22222222-2222-4222-8222-222222222222'
+    const { args } = buildCodexCliCall('codex-cli/gpt-6-luna', [{ role: 'user', content: 'Hi' }], '/tmp/images', {
+      resumeSessionId: id, cwd: '/tmp/aiw-codex',
+    })
+    expect(args.slice(0, 4)).toEqual(['exec', 'resume', id, '--all'])
+    expect(args).not.toContain('--ephemeral')
+    expect(args[args.indexOf('--sandbox') + 1]).toBe('read-only')
+    expect(args).toContain('shell_tool')
+    expect(args).toContain('unified_exec')
+    expect(args[args.indexOf('-C') + 1]).toBe('/tmp/aiw-codex')
+    expect(args).not.toContain('--dangerously-bypass-approvals-and-sandbox')
+  })
+
+  it('keeps a fresh call ephemeral', () => {
+    const { args } = buildCodexCliCall('codex-cli/gpt-6-luna', [{ role: 'user', content: 'Hi' }])
+    expect(args).toContain('--ephemeral')
+    expect(args).not.toContain('resume')
+  })
+
   it('defaults a bare codex-cli id to gpt-6-luna', () => {
     const { args } = buildCodexCliCall('codex-cli', [{ role: 'user', content: 'Hi' }])
     expect(args[args.indexOf('-m') + 1]).toBe('gpt-6-luna')

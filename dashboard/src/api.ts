@@ -40,6 +40,8 @@ export interface RunDetail extends RunInfo {
   uiReport?: string | null
   /** Images inside uiReport, relative to the project. */
   uiShots?: string[]
+  /** What the team said during the run, in order. */
+  chat?: Array<{ agentId: string; name: string; emoji?: string; text: string; to?: string; revision: number; at: number }>
 }
 
 export interface BacklogItem {

@@ -84,6 +84,12 @@ export function describeChange(path: string, body: Record<string, unknown>): { a
       [/^\/discover$/, 'Asked the PO for improvements'],
       [/^\/backlog$/, 'Added idea'],
       [/^\/backlog\/([^/]+)\/([^/]+)$/, 'Backlog'],
+      [/^\/work$/, 'Opened work'],
+      [/^\/work\/([^/]+)\/wake$/, 'Woke an agent'],
+      [/^\/work\/([^/]+)\/assign$/, 'Assigned work'],
+      [/^\/work\/([^/]+)\/comment$/, 'Commented on work'],
+      [/^\/work\/([^/]+)\/release$/, 'Released work'],
+      [/^\/sessions\/reset$/, 'Reset a CLI session'],
     ]
     for (const [re, action] of table) {
       const k = re.exec(rest)

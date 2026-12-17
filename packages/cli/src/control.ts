@@ -13,7 +13,9 @@ import { listWorkflows, saveWorkflow, createWorkflow, removeWorkflow, addAgentTo
 import { listAgentTemplates, saveAgentTemplate, removeAgentTemplate, draftAgent } from './agent-templates.js'
 import { scanProject, proposeTeam } from './project-scan.js'
 import { writeTeamWorkflow, readProfile, writeProfile, addPrivate } from './project-team.js'
-import { learnFromRun } from './agent-learning.js'
+import { recordSession } from './agent-learning.js'
+import { listSessions, resetSession, sessionHook } from './cli-sessions.js'
+import { assignWorkItem, beginWork, commentWorkItem, finishWork, getWorkItem, listWorkItems, noteWorkStep, openWorkItem, releaseWorkItem, wakeBrief } from './work-items.js'
 import { connectIntegration } from './integration-connect.js'
 import { PROVIDER_SECRET, saveEnvSecret, startProviderLogin } from './provider-connect.js'
 
@@ -59,7 +61,7 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
       }
     }),
 
-    async start({ project, trade, task, agent }, engine: PipelineEngine) {
+    async start({ project, trade, task, agent, workItemId }, engine: PipelineEngine) {
       const p = folder(project)
       const configDir = join(p.path, '.ai-worker')
       let pack = getTradePack(trade, [projectTradesDir(configDir)])
@@ -74,26 +76,26 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
           agents: pack.agents.map(({ from: _f, sendBackTo: _s, ...a }) => (a.receivesChecks && a.id !== agent ? { ...a, sendBackTo: agent } : a)),
         }
       }
-      const overrides = readAgentOverrides(configDir)
+      const overrides = readAgentOverrides(configDir, pack.pipeline)
+      const work = beginWork(configDir, task, agent, workItemId)
       const r = await engine.startTrade({
         pack, task, configDir, models: modelsOf(configDir), projectRoot: p.path,
         overrides, outputRoot: join(configDir, 'output'),
         // A full request is assigned by the router. One named agent keeps the fixed step.
         route: !agent,
+        workThread: work?.text,
+        onStep: work ? (step) => { try { noteWorkStep(configDir, work.id, step) } catch { /* the run still finishes */ } } : undefined,
+        session: sessionHook(configDir, p.path),
       })
       let note: string | undefined
-      if (agent) {
-        // The agent learns from the task: its experience skill for this project
-        try {
-          const cfg = tradeAgentConfigs(pack, modelsOf(configDir), overrides).find((c) => c.id === agent)!
-          const last = Object.keys(r.outputs).filter((k) => k === agent || k.startsWith(`${agent}#`)).pop()
-          const reviews = Object.entries(r.outputs).filter(([k]) => !k.startsWith(agent)).map(([, v]) => v)
-          note = await Promise.race([
-            learnFromRun(configDir, cfg, { task, verdict: r.verdict, output: last ? r.outputs[last] : '', reviews, outputDir: r.outputDir }),
-            new Promise<undefined>((done) => setTimeout(() => done(undefined), 180_000).unref()),
-          ])
-        } catch { /* learning is a bonus; the run itself is done */ }
-      }
+      try {
+        finishWork(configDir, work?.id, { outputDir: r.outputDir, verdict: r.verdict, agentId: agent })
+        const team = pack.pipeline.map((id) => {
+          const spec = pack.agents.find((a) => a.id === id)
+          return { id, name: spec?.name ?? id }
+        })
+        note = recordSession(configDir, { task, verdict: r.verdict, outputDir: r.outputDir, outputs: r.outputs, team })
+      } catch { /* learning is a bonus; the run itself is done */ }
       return { outputDir: r.outputDir, verdict: r.verdict, note }
     },
 
@@ -273,6 +275,19 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
     },
     autostart: () => autostartState(),
     setAutostart: (on, port) => setAutostart(on, port),
+    workItems: (project) => listWorkItems(conf(project)),
+    openWork: (project, title) => openWorkItem(conf(project), String(title ?? '')),
+    getWork: (project, id) => getWorkItem(conf(project), id),
+    assignWork: (project, id, agentId) => assignWorkItem(conf(project), id, agentId),
+    commentWork: (project, id, text, authorName = 'You') => commentWorkItem(conf(project), id, { authorId: 'owner', authorName, text }),
+    releaseWork: (project, id) => releaseWorkItem(conf(project), id, 'open'),
+    wakeBrief: (project, id) => {
+      const item = getWorkItem(conf(project), id)
+      if (!item) throw new Error('No such work item')
+      return wakeBrief(item)
+    },
+    sessions: (project) => listSessions(conf(project), folder(project).path),
+    resetSessions: (project, agentId?: string) => ({ cleared: resetSession(conf(project), agentId) }),
     skills: (project) => listSkills(project ? conf(project) : undefined),
     saveSkill: (s) => saveSkill(s),
     removeSkill: (id) => removeSkill(id),
@@ -319,7 +334,7 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
     team(project, trade) {
       const configDir = conf(project)
       const pack = getTradePack(trade, [projectTradesDir(configDir)])
-      const overrides = readAgentOverrides(configDir)
+      const overrides = readAgentOverrides(configDir, pack.pipeline)
       const models = modelsOf(configDir)
       return tradeAgentConfigs(pack, models, overrides).map((c): TeamAgent => {
         const spec = pack.agents.find((a) => a.id === c.id)!

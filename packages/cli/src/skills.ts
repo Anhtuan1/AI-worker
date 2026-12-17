@@ -4,6 +4,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { builtinTradesDir } from '@ai-worker/agent-runtime'
+import { skillBrief } from '@ai-worker/pipeline-engine'
+import type { SkillCard } from '@ai-worker/shared'
 import { DB_PATH } from '@ai-worker/shared'
 
 export interface Skill { id: string; name: string; description: string; tags: string[]; body: string; scope: 'built-in' | 'user' | 'project' }
@@ -38,12 +40,24 @@ export function listSkills(configDir?: string): Skill[] {
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** Text appended to an agent's instructions for its skills (unknown ids are skipped). */
-export function skillsText(ids: string[] | undefined, configDir?: string): string | undefined {
-  if (!ids?.length) return undefined
+/** Full records for the ids that exist. Unknown ids are skipped. */
+export function skillCards(ids: string[] | undefined, configDir?: string): SkillCard[] {
+  if (!ids?.length) return []
   const all = listSkills(configDir)
-  const parts = ids.map((id) => all.find((s) => s.id === id)).filter((s): s is Skill => !!s).map((s) => `## ${s.name}\n${s.body}`)
-  return parts.length ? parts.join('\n\n') : undefined
+  const cards: SkillCard[] = []
+  for (const id of ids) {
+    const s = all.find((x) => x.id === id)
+    if (!s) continue
+    cards.push({ id: s.id, name: s.name, brief: skillBrief(s), body: s.body })
+  }
+  return cards
+}
+
+/** Routing lines only. The body is added later, and only when the task matches. */
+export function skillsText(ids: string[] | undefined, configDir?: string): string | undefined {
+  const cards = skillCards(ids, configDir)
+  if (!cards.length) return undefined
+  return cards.map((c) => `## ${c.name}\n${c.brief}`).join('\n\n')
 }
 
 /** Save one of the owner's skills (a built-in id makes an own copy that replaces it). */

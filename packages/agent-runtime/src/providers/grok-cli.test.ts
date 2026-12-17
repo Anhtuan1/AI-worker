@@ -40,6 +40,26 @@ describe('grok CLI provider', () => {
       .toThrow(/Not logged in/)
   })
 
+  it('resumes one session and keeps tools off', () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const { args } = buildGrokCliCall('grok-cli/grok-4.7', [{ role: 'user', content: 'Hi' }], {
+      resumeSessionId: id, cwd: '/tmp/aiw-session',
+    })
+    expect(args[args.indexOf('--resume') + 1]).toBe(id)
+    expect(args).not.toContain('--session-id')
+    expect(args).not.toContain('--always-approve')
+    expect(args).toContain('--no-memory')
+    expect(args).toContain('--no-plan')
+    expect(args[args.indexOf('--disallowed-tools') + 1]).toContain('read_file')
+    expect(args[args.indexOf('--cwd') + 1]).toBe('/tmp/aiw-session')
+    expect(args.at(-1)).toBe('-p')
+  })
+
+  it('ignores a session id that is not a UUID', () => {
+    const { args } = buildGrokCliCall('grok-cli/grok-4.7', [{ role: 'user', content: 'Hi' }], { resumeSessionId: 'not-a-uuid' })
+    expect(args).not.toContain('--resume')
+  })
+
   it('routes grok-cli separately from the xAI API', () => {
     expect(getProvider('grok-cli/grok-4.7').providerName).toBe('grok-cli')
     expect(getProvider('grok-4.7').providerName).toBe('xai')

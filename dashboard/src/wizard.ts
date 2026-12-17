@@ -155,7 +155,7 @@ export class Wizard {
     const s = this.scan!
     return `<section class="pj-card">
       <h3>④ First task</h3>
-      <p class="wb-note">Give it to one agent: it does the work, the reviewers after it check, rejected work goes back to it, and when done it writes what it learned into its skill. Or give it to the whole team to run the flow.</p>
+      <p class="wb-note">Give it to one agent: it does the work, the reviewers after it check, and rejected work goes back to it. Or give it to the whole team. When the run finishes, each agent saves what it learned about the project into its own skill.</p>
       <label>Give to<select id="wz-agent"><option value="">👥 Whole team (runs the flow)</option>${this.team.map((a) => `<option value="${esc(a.key)}" ${a.key === this.firstAgent ? 'selected' : ''}>${a.emoji} ${esc(a.name)}${a.reviewer ? ' (reviewer)' : ''}</option>`).join('')}</select></label>
       <label>Task<textarea id="wz-task" rows="5" placeholder="Describe the result you want…">${esc(this.firstTask)}</textarea></label>
       ${s.suggestedWork?.length ? `<div class="wb-chips">${s.suggestedWork.map((x, i) => `<button type="button" data-task="${i}">${esc(x)}</button>`).join('')}</div>` : ''}

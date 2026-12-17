@@ -51,6 +51,8 @@ describe('skills', () => {
     expect(all.map((s) => s.id)).toEqual(expect.arrayContaining(['seo-technical', 'web-security', 'review-checklist']))
     const text = skillsText(['web-security', 'nope'])!
     expect(text).toMatch(/^## Web security/)
+    expect(text).toMatch(/Use when/)
+    expect(text).not.toMatch(/parameterised/)
     expect(skillsText([])).toBeUndefined()
   })
   it('parses front matter', () => {

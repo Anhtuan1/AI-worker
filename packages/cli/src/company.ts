@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'path'
 import type { AgentConfig, CompanyConfig, ModelTier, TradePack } from '@ai-worker/shared'
 import { tradeAgentConfigs } from '@ai-worker/agent-runtime'
-import { skillsText } from './skills.js'
+import { skillCards, skillsText } from './skills.js'
+import { knowledgeSkillIds } from './agent-learning.js'
 
 /** Read .ai-worker/company.json written by `ai-worker init` (undefined before init). */
 export function readCompany(configDir: string): CompanyConfig | undefined {
@@ -10,19 +11,37 @@ export function readCompany(configDir: string): CompanyConfig | undefined {
   return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as CompanyConfig) : undefined
 }
 
-/** Per-agent overrides in .ai-worker/agents/*.json (files the user may edit). */
-export function readAgentOverrides(configDir: string): Record<string, Partial<AgentConfig>> {
+/**
+ * Per-agent overrides in .ai-worker/agents/*.json (files the user may edit).
+ * `agentIds` also receives the project's knowledge skills when those files exist,
+ * including agents that do not have a json file yet.
+ */
+export function readAgentOverrides(configDir: string, agentIds: string[] = []): Record<string, Partial<AgentConfig>> {
   const dir = join(configDir, 'agents')
-  if (!existsSync(dir)) return {}
   const out: Record<string, Partial<AgentConfig>> = {}
-  for (const f of readdirSync(dir)) {
-    if (!f.endsWith('.json')) continue
-    const cfg = JSON.parse(readFileSync(join(dir, f), 'utf8')) as Partial<AgentConfig>
-    // Skills the owner attached: their text goes into the agent's instructions
-    const text = skillsText(cfg.skills, configDir)
-    out[cfg.id ?? f.replace(/\.json$/, '')] = text ? { ...cfg, skillsText: text } : cfg
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir)) {
+      if (!f.endsWith('.json')) continue
+      const cfg = JSON.parse(readFileSync(join(dir, f), 'utf8')) as Partial<AgentConfig>
+      const id = cfg.id ?? f.replace(/\.json$/, '')
+      out[id] = cfg.skills?.length ? withSkills(cfg, cfg.skills, configDir) : cfg
+    }
+  }
+  for (const id of new Set([...Object.keys(out), ...agentIds])) {
+    const extra = knowledgeSkillIds(configDir, id)
+    if (!extra.length) continue
+    const cfg = out[id] ?? { id }
+    const skills = [...new Set([...(cfg.skills ?? []), ...extra])]
+    out[id] = withSkills(cfg, skills, configDir)
   }
   return out
+}
+
+/** Briefs go in the standing prompt. Cards keep the body for a later match. */
+function withSkills(cfg: Partial<AgentConfig>, skills: string[], configDir: string): Partial<AgentConfig> {
+  const cards = skillCards(skills, configDir)
+  const text = skillsText(skills, configDir)
+  return { ...cfg, skills, ...(text ? { skillsText: text } : {}), ...(cards.length ? { skillCards: cards } : {}) }
 }
 
 /** Packs installed per project: <configDir>/trades/<id>/trade.json */

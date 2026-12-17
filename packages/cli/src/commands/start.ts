@@ -11,6 +11,7 @@ import { existsSync } from 'fs'
 import { findDashboardDist } from '../dashboard-dist.js'
 import { getTradePack } from '@ai-worker/agent-runtime'
 import { readCompany, readAgentOverrides, projectTradesDir } from '../company.js'
+import { recordSession } from '../agent-learning.js'
 
 export function startCommand(): Command {
   return new Command('start')
@@ -106,12 +107,21 @@ export function startCommand(): Command {
       try {
         if (pack) {
           const models = company?.models ?? { reasoning: 'claude-sonnet-4-6', fast: 'claude-haiku-4-5' }
-          const result = await engine.startTrade({ pack, task, configDir, models, overrides: readAgentOverrides(configDir), route: true })
+          const result = await engine.startTrade({ pack, task, configDir, models, overrides: readAgentOverrides(configDir, pack.pipeline), route: true })
           const failed = result.checks.filter((c) => c.status === 'fail')
+          let learned = ''
+          try {
+            const team = pack.pipeline.map((id) => {
+              const spec = pack.agents.find((a) => a.id === id)
+              return { id, name: spec?.name ?? id }
+            })
+            learned = recordSession(configDir, { task, verdict: result.verdict, outputDir: result.outputDir, outputs: result.outputs, team }) ?? ''
+          } catch { /* learning never fails a finished run */ }
           console.log(chalk.bold(`
 📁 ${result.outputDir}`))
           console.log(`   Verdict: ${result.verdict === 'approved' ? chalk.green('approved') : result.verdict === 'rejected' ? chalk.red('rejected') : chalk.gray(result.verdict)}` +
-            `   Checks: ${failed.length ? chalk.red(`${failed.length} failed`) : chalk.green('pass')}   See SUMMARY.md`)
+            `   Checks: ${failed.length ? chalk.red(`${failed.length} failed`) : chalk.green('pass')}   See SUMMARY.md` +
+            (learned ? chalk.gray(`\n   ${learned}`) : ''))
         } else {
           await engine.start({ preset: opts.preset ?? 'dev', task, configDir })
         }

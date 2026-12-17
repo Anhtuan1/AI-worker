@@ -272,6 +272,11 @@ export function createDashboardServer(
     if (state) {
       broadcaster.broadcastTo(ws, { type: 'init', state })
     }
+    // Finished runs first, then anything still going, so a live run wins the view
+    for (const snap of ctl?.queue.snapshots() ?? []) {
+      if (ctl?.queue.active().has(snap.key)) continue
+      broadcaster.broadcastTo(ws, { type: 'init', state: snap.state, runKey: snap.key, project: snap.project, replay: true })
+    }
     // Every run in progress, tagged by its queue item
     for (const [key, e] of ctl?.queue.active() ?? []) {
       const s = e.getState()

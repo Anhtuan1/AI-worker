@@ -4,6 +4,8 @@ export { parseRoutePlan, fallbackPlan, chainPlan, clarifyRequirement, parseClari
 export { RulesEngine } from './rules-engine.js'
 export { PipelineStateManager } from './state.js'
 export { composeInput, rejected, browserPassed, ensureBrowserVerdict, scenariosForTask } from './trade-run.js'
+export { skillBrief, skillsForTask } from './skills-on-demand.js'
+export { chatText } from './chat.js'
 export { launchCommand, loadAcceptance, loadFeatureMap, prepareScenario, publishReport, reportSlug, transcriptGrade, hashText, fuzzSamples, priorRulerHashes, agentWroteRuler } from './ui-check.js'
 export { inspectDelivered, ensureMachineVerdict, scanSecrets } from './test-run.js'
 export { extractRuns, splitArgs, refuseReason, runCommand, shellPolicy, formatResults } from './shell.js'

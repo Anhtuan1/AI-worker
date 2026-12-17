@@ -15,7 +15,7 @@ export class TradeAgent extends BaseAgent {
   async run(input: string): Promise<string> {
     this.setStatus('running')
     this.addLog(`${this.config.name}: working…`)
-    const out = await this.complete([{ role: 'user', content: input }])
+    const out = await this.complete([{ role: 'user', content: input }], this.cliCall)
     this.addLog(`${this.config.name}: done (${out.length} chars)`)
     this.setStatus('done')
     return out

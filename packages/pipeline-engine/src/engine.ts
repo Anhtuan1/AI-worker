@@ -7,7 +7,9 @@ import { RulesEngine } from './rules-engine.js'
 import { addLessons, extractLessons, lessonsFor } from './lessons.js'
 import { basename, join } from 'path'
 import { mkdirSync, writeFileSync } from 'fs'
+import { randomUUID } from 'crypto'
 import { ArtifactSet, claimsRunnerMissing, composeInput, ensureBrowserVerdict, needsShellNudge, projectLayout, rejected, saveStep, scenarioPaths, scenariosForTask, writeSummary, type StepRecord } from './trade-run.js'
+import { skillsForTask } from './skills-on-demand.js'
 import { ensureMachineVerdict, inspectDelivered } from './test-run.js'
 import { extractRuns, formatResults, refuseReason, runCommand, shellPolicy, type CommandResult, type ShellPolicy } from './shell.js'
 import { chainPlan, clarifyPrompt, clarifyRequirement, cloneConfig, clampConfig, fallbackPlan, parseClarifiedBrief, parseRoutePlan, routerConfig, routerPrompt, type RoutePlan, type RouteSpawnSpec } from './router.js'
@@ -38,6 +40,20 @@ export interface TradeRunOptions {
   routerAgent?: BaseAgent
   /** Inject a created specialist (tests) so the copy does not call a live model. */
   spawn?: (base: BaseAgent, spec: RouteSpawnSpec) => BaseAgent
+  /** Comments from earlier runs of the same work item. Not the raw request. */
+  workThread?: string
+  /** Called after each finished step so the work item can keep the comment. */
+  onStep?: (step: StepRecord) => void
+  /**
+   * Resume a local CLI session when the project directory is unchanged.
+   * Absent means every model call stays stateless.
+   */
+  session?: {
+    resume(agentId: string, provider: string): string | undefined
+    save(agentId: string, provider: string, sessionId: string): void
+    forget(agentId: string, provider: string): void
+    home(agentId: string, provider: string): string
+  }
 }
 
 export interface TradeRunResult {
@@ -72,6 +88,9 @@ export class PipelineEngine extends EventEmitter {
   private killChild: (() => void) | null = null
   /** Notes the owner typed into the live conversation during this run. */
   private ownerNotes: { text: string; to?: string; toName?: string }[] = []
+  private workThread = ''
+  private onStep?: (step: StepRecord) => void
+  private session?: TradeRunOptions['session']
 
   private resetControls(): void {
     this.paused = false
@@ -83,6 +102,9 @@ export class PipelineEngine extends EventEmitter {
     this.killChild = null
     this.stopRun = null
     this.ownerNotes = []
+    this.workThread = ''
+    this.onStep = undefined
+    this.session = undefined
   }
 
   async start(options: {
@@ -142,6 +164,9 @@ export class PipelineEngine extends EventEmitter {
     const state = this.stateManager.get()
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
     this.resetControls()
+    this.workThread = options.workThread ?? ''
+    this.onStep = options.onStep
+    this.session = options.session
     const outputDir = join(options.outputRoot ?? join(process.cwd(), 'output'), `${stamp}-${pack.id}-${state.id.slice(0, 8)}`)
     mkdirSync(outputDir, { recursive: true })
     state.trade = pack.id
@@ -186,6 +211,7 @@ export class PipelineEngine extends EventEmitter {
       outputs[revision ? `${agent.config.id}#${revision}` : agent.config.id] = output
       saveStep(outputDir, ++stepNo, rec)
       this.say(agent, output, revision)
+      this.noteStep(rec)
       return rec
     }
 
@@ -225,7 +251,8 @@ export class PipelineEngine extends EventEmitter {
           ? `\n\n# The owner wrote in the conversation\n${more.map((n) => `- ${n}`).join('\n')}\nDo this when it applies to your part. Stay on the same feature.`
           : ''
       }
-      const input = composeInput(stepTask ?? task, seen, agent, checks, feedback, shell && { deliverables: vars.deliverables, output: vars.output, cwd: shell.cwd, allow: own ?? pack.shell!.allow, layout: projectLayout(shell.cwd) }, rules, agent.config.receivesChecks ? [] : lessonsFor(configDir, pack.id, agent.config.id), ownerLines)
+      const detail = skillsForTask(agent.config.skillCards, stepTask ?? task)
+      const input = composeInput(stepTask ?? task, seen, agent, checks, feedback, shell && { deliverables: vars.deliverables, output: vars.output, cwd: shell.cwd, allow: own ?? pack.shell!.allow, layout: projectLayout(shell.cwd) }, rules, agent.config.receivesChecks ? [] : lessonsFor(configDir, pack.id, agent.config.id), ownerLines, detail, this.workThread)
       let output = await this.runWithRetry(agent, input)
       const files = artifacts.add(output)
       // A browser agent that never writes a command still gets the runner. Other agents
@@ -319,6 +346,7 @@ export class PipelineEngine extends EventEmitter {
       saveStep(outputDir, ++stepNo, rec)
       if (rec.files.length) this.emitLog(agent.config.id, `delivered: ${rec.files.join(', ')}`)
       this.say(agent, output, revision)
+      this.noteStep(rec)
       return rec
       } catch (err) {
         if (this.stopped) throw this.stopped
@@ -336,7 +364,8 @@ export class PipelineEngine extends EventEmitter {
     let work: { agent: BaseAgent; task: string }[] = specialists.map((agent) => ({ agent, task }))
     if (router) {
       const team = specialists.map((a) => ({ id: a.config.id, name: a.config.name, role: a.config.role, receivesChecks: a.config.receivesChecks }))
-      const asked = await this.askRouter(router, routerPrompt(task, team, policy ? projectLayout(policy.cwd) : undefined))
+      const threadNote = this.workThread ? `\n\n# Work thread\n${this.workThread}` : ''
+      const asked = await this.askRouter(router, routerPrompt(task, team, policy ? projectLayout(policy.cwd) : undefined) + threadNote)
       if (asked.skipped) {
         if (this.paused) this.resume()
         recordSkip(router, 0)
@@ -347,6 +376,7 @@ export class PipelineEngine extends EventEmitter {
         outputs[router.config.id] = asked.text
         saveStep(outputDir, ++stepNo, rec)
         this.say(router, asked.text, 0)
+        this.noteStep(rec)
       }
       const reserved = routerIsNew ? [router.config.id] : []
       const parsed = asked.text ? parseRoutePlan(asked.text, team, reserved) : null
@@ -566,6 +596,29 @@ export class PipelineEngine extends EventEmitter {
     this.emit('agentChat', line)
   }
 
+  private noteStep(rec: StepRecord): void {
+    try { this.onStep?.(rec) } catch { /* a work note must not fail the run */ }
+  }
+
+  private armSession(agent: BaseAgent): void {
+    agent.cliCall = undefined
+    const hook = this.session
+    const provider = agent.config.provider
+    if (!hook || (provider !== 'grok-cli' && provider !== 'claude-cli' && provider !== 'codex-cli')) return
+    let cwd: string | undefined
+    try { cwd = hook.home(agent.config.id, provider) } catch { cwd = undefined }
+    const resume = hook.resume(agent.config.id, provider)
+    agent.cliCall = resume ? { resumeSessionId: resume, cwd } : { newSessionId: randomUUID(), cwd }
+  }
+
+  private keepSession(agent: BaseAgent): void {
+    const id = agent.lastSessionId
+    const provider = agent.config.provider
+    if (!id || !this.session) return
+    if (provider !== 'grok-cli' && provider !== 'claude-cli' && provider !== 'codex-cli') return
+    try { this.session.save(agent.config.id, provider, id) } catch { /* the next run starts fresh */ }
+  }
+
   private emitLog(agentId: AgentId, text: string): void {
     const line = `[${new Date().toISOString().slice(11, 19)}] ${text}`
     this.stateManager.appendLog(agentId, line)
@@ -578,6 +631,7 @@ export class PipelineEngine extends EventEmitter {
     for (let attempt = 1; ; attempt++) {
       if (this.stopped) throw this.stopped
       if (this.skipIds.has(agent.config.id)) throw new AgentSkipped(agent.config.id)
+      this.armSession(agent)
       let timer: NodeJS.Timeout | undefined
       try {
         const out = await this.interruptible(Promise.race([
@@ -587,8 +641,12 @@ export class PipelineEngine extends EventEmitter {
           }),
         ]))
         if (this.skipIds.has(agent.config.id)) throw new AgentSkipped(agent.config.id)
+        this.keepSession(agent)
         return out
       } catch (err) {
+        if (agent.cliCall?.resumeSessionId && this.session && !(err instanceof AgentSkipped) && !this.stopped) {
+          try { this.session.forget(agent.config.id, agent.config.provider) } catch { /* the next attempt starts fresh */ }
+        }
         if (this.stopped) {
           agent.setStatus('error')
           throw Object.assign(err instanceof Error ? err : new Error(String(err)), { agentId: agent.config.id })

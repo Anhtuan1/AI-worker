@@ -1,8 +1,9 @@
 import { spawn } from 'child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { LLMMessage, LLMResponse } from '@ai-worker/shared'
+import { sessionCwd, sessionIdOf, type CliCall } from '../cli-call.js'
 import { trackModelProcess } from './live-process.js'
 
 /**
@@ -18,8 +19,9 @@ import { trackModelProcess } from './live-process.js'
  */
 export const grokCliProvider = {
   providerName: 'grok-cli' as const,
-  async complete(model: string, messages: LLMMessage[]): Promise<LLMResponse> {
-    const { args, stdin, images } = buildGrokCliCall(model, messages)
+  async complete(model: string, messages: LLMMessage[], call?: CliCall): Promise<LLMResponse> {
+    if (call?.cwd) mkdirSync(call.cwd, { recursive: true })
+    const { args, stdin, images } = buildGrokCliCall(model, messages, call)
     const dir = images.length ? mkdtempSync(join(tmpdir(), 'ai-worker-grok-')) : ''
     try {
       for (let i = 0; i < images.length; i++) {
@@ -31,7 +33,7 @@ export const grokCliProvider = {
         args.splice(at, 0, '--image', file)
       }
       const out = await runCli(process.env.GROK_CLI_PATH || 'grok', args, stdin)
-      return parseGrokCliOutput(out)
+      return withSession(parseGrokCliOutput(out), call)
     } finally {
       if (dir) rmSync(dir, { recursive: true, force: true })
     }
@@ -49,13 +51,15 @@ const BUILTIN_TOOLS = [
   'ask_user_question', 'send_feedback', 'image_gen', 'image_edit', 'image_to_video', 'reference_to_video',
 ].join(',')
 
-export function buildGrokCliCall(model: string, messages: LLMMessage[]): { args: string[]; stdin: string; images: NonNullable<LLMMessage['images']> } {
+export function buildGrokCliCall(model: string, messages: LLMMessage[], call?: CliCall): { args: string[]; stdin: string; images: NonNullable<LLMMessage['images']> } {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
   const chat = messages.filter((m) => m.role !== 'system')
   const last = chat[chat.length - 1]
   const earlier = chat.slice(0, -1).map((m) => `<${m.role}>\n${m.content}\n</${m.role}>`).join('\n')
   const text = (earlier ? `Conversation so far:\n${earlier}\n\n` : '') + (last?.content ?? '')
   const id = model.replace(/^grok-cli\/?/, '')
+  const resume = sessionIdOf(call?.resumeSessionId)
+  const fresh = sessionIdOf(call?.newSessionId)
   const args = [
     '--output-format', 'stream-json',
     '--model', !id || id === 'default' ? 'grok-4.7' : id,
@@ -66,7 +70,8 @@ export function buildGrokCliCall(model: string, messages: LLMMessage[]): { args:
     '--no-memory',
     '--verbatim',
     '--disallowed-tools', BUILTIN_TOOLS,
-    '--cwd', tmpdir(),
+    '--cwd', sessionCwd(call?.cwd, tmpdir()),
+    ...(resume ? ['--resume', resume] : fresh ? ['--session-id', fresh] : []),
     ...(system ? ['--system-prompt-override', system] : []),
     '-p',
   ]
@@ -75,6 +80,13 @@ export function buildGrokCliCall(model: string, messages: LLMMessage[]): { args:
 
 export function parseGrokCliOutput(stdout: string): LLMResponse {
   const lines = stdout.split(/\r?\n/).filter((l) => l.trim().startsWith('{'))
+  let sessionId: string | undefined
+  for (const line of lines) {
+    try {
+      const j = JSON.parse(line)
+      sessionId = sessionIdOf(j.session_id) || sessionIdOf(j.sessionId) || sessionId
+    } catch { /* the result loop reports a bad line */ }
+  }
   for (let i = lines.length - 1; i >= 0; i--) {
     let j: any
     try { j = JSON.parse(lines[i]) } catch { continue }
@@ -84,14 +96,20 @@ export function parseGrokCliOutput(stdout: string): LLMResponse {
     }
     const u = j.usage ?? {}
     const n = (a: unknown, b: unknown) => Number(a ?? b ?? 0)
-    return {
+    const parsed: LLMResponse = {
       content: String(j.result ?? ''),
       tokensUsed: n(u.input_tokens, u.inputTokens) + n(u.output_tokens, u.outputTokens)
         + n(u.cache_creation_input_tokens, u.cacheWriteTokens) + n(u.cache_read_input_tokens, u.cacheReadTokens)
         + n(u.reasoning_tokens, u.reasoningTokens),
     }
+    return sessionId ? { ...parsed, sessionId } : parsed
   }
   throw new Error(`grok CLI returned no result. Output: ${stdout.slice(-300)}`)
+}
+
+function withSession(parsed: LLMResponse, call?: CliCall): LLMResponse {
+  const sessionId = parsed.sessionId || sessionIdOf(call?.resumeSessionId) || sessionIdOf(call?.newSessionId)
+  return sessionId ? { ...parsed, sessionId } : parsed
 }
 
 function runCli(cmd: string, args: string[], stdin: string): Promise<string> {

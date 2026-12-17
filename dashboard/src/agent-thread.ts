@@ -83,6 +83,24 @@ export class AgentThread {
   }
 }
 
+/** The same bubbles as Live, for a finished run that only has the saved lines. */
+export function conversationHtml(chat: AgentChatLine[] | undefined): string {
+  const lines = chat ?? []
+  if (!lines.length) return '<div class="chat-empty">No conversation was saved for this run.</div>'
+  const agents = {} as PipelineState['agents']
+  for (const line of lines) {
+    if (agents[line.agentId]) continue
+    agents[line.agentId] = {
+      agentId: line.agentId, status: 'done', tokensUsed: 0, logs: [], name: line.name,
+      ...(line.emoji ? { emoji: line.emoji } : {}),
+    }
+  }
+  return threadHtml({
+    id: 'result', preset: 'custom', task: '', status: 'done', startedAt: lines[0]?.at ?? 0,
+    agents, chat: lines, pendingQuestions: [],
+  })
+}
+
 export function threadHtml(pipeline: PipelineState | null, selected: string | null = null): string {
   const lines = pipeline?.chat ?? []
   const running = pipeline ? Object.values(pipeline.agents).find((a) => a.status === 'running') : undefined

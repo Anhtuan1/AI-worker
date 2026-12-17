@@ -1,5 +1,6 @@
 // "New task" tab: choose project + team, write the task, start.
 import { api, esc, type ControlProject, type QueueItem, type Workflow } from './api.js'
+import { WorkBoard } from './work-board.js'
 
 export class TaskForm {
   private projects: ControlProject[] = []
@@ -10,6 +11,7 @@ export class TaskForm {
   private locked: string | null = null
   private workflows: Workflow[] = []
   private agent = ''
+  private work = new WorkBoard()
 
   async setProject(name: string | null, agent = ''): Promise<void> {
     this.locked = name
@@ -57,9 +59,10 @@ export class TaskForm {
         <div id="tf-deploy" class="wb-check"></div>
         <div class="wb-actions"><button class="wb-btn primary" type="submit" id="tf-go">▶ Start</button><span class="wb-note" id="tf-msg"></span></div>
         <section class="wb-queue"><h3>Queue</h3><div id="tf-queue"></div></section>
-      </form>`
-    this.q('#tf-project').addEventListener('change', () => { this.fillTrades(); this.syncButton() })
-    this.q('#tf-trade').addEventListener('change', () => { this.fillAgents(); this.fillInfo() })
+      </form>
+      <section id="tf-work"></section>`
+    this.q('#tf-project').addEventListener('change', () => { this.fillTrades(); this.syncButton(); this.syncWork() })
+    this.q('#tf-trade').addEventListener('change', () => { this.fillAgents(); this.fillInfo(); this.syncWork() })
     this.el.querySelector('#tf-agent')?.addEventListener('change', (e) => { this.agent = (e.target as HTMLSelectElement).value; this.fillInfo() })
     this.q('#tf-starters').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button')
@@ -71,6 +74,14 @@ export class TaskForm {
     this.fillTrades()
     this.syncButton()
     this.renderQueue()
+    this.syncWork()
+  }
+
+  private syncWork(): void {
+    const project = this.el.querySelector<HTMLSelectElement>('#tf-project')
+    const trade = this.el.querySelector<HTMLSelectElement>('#tf-trade')
+    const host = this.el.querySelector<HTMLElement>('#tf-work')
+    if (project && host) this.work.mount(host, project.value, trade?.value || '')
   }
 
   private project = () => this.projects.find((p) => p.name === this.q<HTMLSelectElement>('#tf-project').value)!
@@ -101,8 +112,8 @@ export class TaskForm {
     const w = this.workflows.find((x) => x.id === t.id)
     const one = this.agent && w?.agents.find((a) => a.id === this.agent)
     this.q('#tf-info').innerHTML = (one
-      ? `${one.emoji} <b>${esc(one.name)}</b> does this task${one.receivesChecks ? '' : '; the reviewers after it check, and rejected work comes back to it'}. When done, the agent updates its experience skill.`
-      : `${esc(t.description)}<br><b>${t.agents.map(esc).join(' → ')}</b>`) +
+      ? `${one.emoji} <b>${esc(one.name)}</b> does this task${one.receivesChecks ? '' : '; the reviewers after it check, and rejected work comes back to it'}. When the run finishes, each agent saves what it learned about this project.`
+      : `${esc(t.description)}<br><b>${t.agents.map(esc).join(' → ')}</b><br>When the run finishes, each agent saves what it learned about this project.`) +
       `<br>AI: ${m ? esc([...new Set(Object.values(m))].join(', ')) : 'claude-cli (default)'} · Folder: ${esc(p.path)}`
     this.q('#tf-deploy').innerHTML = p.deploy
       ? `<label><input type="checkbox" id="tf-dep"> Deploy when done (${esc(p.deploy)}), only if the reviewer approves</label>
@@ -132,7 +143,7 @@ export class TaskForm {
     ps.value = project
     this.fillTrades()
     const ts = this.q<HTMLSelectElement>('#tf-trade')
-    if (Array.from(ts.options).some((o) => o.value === trade)) { ts.value = trade; this.fillInfo() }
+    if (Array.from(ts.options).some((o) => o.value === trade)) { ts.value = trade; this.fillInfo(); this.syncWork() }
     const area = this.q<HTMLTextAreaElement>('#tf-task')
     area.value = task
     area.focus()

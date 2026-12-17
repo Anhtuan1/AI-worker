@@ -176,7 +176,7 @@ export class WorkflowPanel {
       </div>
       ${this.assigning === id ? `<div class="tm-assign">
         <textarea id="as-text" rows="4" placeholder="${a.receivesChecks ? 'e.g. Re-check the sign-up form on mobile and report problems' : 'Describe the task… (Ctrl+Enter to give)'}"></textarea>
-        <div class="wb-note">${a.receivesChecks ? 'This agent checks and approves or rejects.' : `${esc(a.name)} does the work${w.pipeline.slice(i + 1).some((x) => w.agents.find((y) => y.id === x)?.receivesChecks) ? ', the reviewers after it check, and rejected work comes back to it' : ''}.`} When done, the agent updates its experience skill.</div>
+        <div class="wb-note">${a.receivesChecks ? 'This agent checks and approves or rejects.' : `${esc(a.name)} does the work${w.pipeline.slice(i + 1).some((x) => w.agents.find((y) => y.id === x)?.receivesChecks) ? ', the reviewers after it check, and rejected work comes back to it' : ''}.`} When the run finishes, this agent saves what it learned about the project.</div>
         <div class="wb-actions"><button class="wb-btn sm primary" data-assign-send>▶ Give</button><button class="wb-btn sm" data-assign-cancel>Cancel</button></div></div>` : ''}
       ${this.assignMsg && this.assigning === null && this.lastAssigned === id ? `<div class="wb-note tm-sent">${this.assignMsg}</div>` : ''}
     </div>`
@@ -387,7 +387,7 @@ export class WorkflowPanel {
       <div><div class="wb-note">Skills attached to the agent (library on the Skill page):</div>
         <div class="sk-pick">${this.skills.map((s) => `<label title="${esc(s.description)}"><input type="checkbox" class="f-skill" value="${esc(s.id)}" ${skills.includes(s.id) ? 'checked' : ''}> ${esc(s.name)}</label>`).join('') || '<span class="wb-note">No skills yet</span>'}</div></div>
       <label>Detailed instructions (system prompt)<textarea class="f-ins" rows="10" placeholder="What the agent must do, in which steps, which files it delivers…">${esc(a ? t?.instructions ?? '' : d?.instructions ?? '')}</textarea></label>
-      <div class="wb-actions"><button class="wb-btn sm primary" data-save-agent>${a ? 'Save agent' : 'Add to workflow'}</button><button class="wb-btn sm" data-cancel-edit>Cancel</button><button class="wb-btn sm" data-save-tpl title="Save this agent to the template library for other workflows/projects">💾 Save as template</button>
+      <div class="wb-actions"><button class="wb-btn sm primary" data-save-agent>${a ? 'Save agent' : 'Add to workflow'}</button><button class="wb-btn sm" data-cancel-edit>Cancel</button><button class="wb-btn sm" data-save-tpl title="Save this agent to the template library for other workflows/projects">💾 Save as template</button>${a ? '<button type="button" class="wb-btn sm" data-reset-session title="Forget this agent\'s saved CLI session in this project. The next run starts a new conversation.">Fresh session</button>' : ''}
       ${t && (t.modelOverride || t.customInstructions || t.skills.length) ? '<button class="wb-btn sm" data-reset-agent>Reset to default</button>' : ''}</div>
     </div>`
   }
@@ -485,6 +485,13 @@ export class WorkflowPanel {
       if (at('data-cancel-edit') !== null) { this.editing = null; this.draft = null; this.render(); return }
       if (t.classList.contains('f-review')) { t.closest('.ag-form')?.querySelector('.f-back-row')?.classList.toggle('hidden', !(t as HTMLInputElement).checked); return }
       if (at('data-save-agent') !== null) { await this.saveAgent(t.closest<HTMLElement>('.ag-form')!); return }
+      if (at('data-reset-session') !== null) {
+        const id = t.closest<HTMLElement>('.ag-form')!.dataset.form!
+        const name = w.agents.find((a) => a.id === id)?.name || id
+        if (!confirm(`Start a fresh session for ${name}? The saved CLI conversation for this project is dropped.`)) return
+        await api(`${this.base}/sessions/reset`, { agentId: id })
+        return
+      }
       if (at('data-reset-agent') !== null) {
         const id = t.closest<HTMLElement>('.ag-form')!.dataset.form!
         if (!confirm('Drop this agent\'s own AI, skills and instructions?')) return

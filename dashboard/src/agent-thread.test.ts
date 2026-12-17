@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { PipelineState } from '../../packages/shared/src/types.js'
-import { threadHtml } from './agent-thread.js'
+import { conversationHtml, threadHtml } from './agent-thread.js'
 
 function pipeline(partial: Partial<PipelineState>): PipelineState {
   return {
@@ -54,5 +54,16 @@ describe('threadHtml', () => {
     expect(threadHtml(pipeline({ chat: [], status: 'running', agents: {
       writer: { agentId: 'writer', status: 'idle', tokensUsed: 0, logs: [], name: 'Writer' },
     } }))).toContain('The team talks here.')
+  })
+
+  it('draws a saved Results conversation and says when there is none', () => {
+    const html = conversationHtml([
+      { agentId: 'tester', name: 'Tester', text: 'The button stays visible.', revision: 0, at: 1 },
+      { agentId: 'owner', name: 'You', text: '<b>no</b>', revision: 0, at: 2 },
+    ])
+    expect(html.indexOf('The button stays visible.')).toBeLessThan(html.indexOf('&lt;b&gt;no&lt;/b&gt;'))
+    expect(html).toContain('chat-msg mine')
+    expect(html).not.toContain('<b>no</b>')
+    expect(conversationHtml([])).toContain('No conversation was saved for this run.')
   })
 })

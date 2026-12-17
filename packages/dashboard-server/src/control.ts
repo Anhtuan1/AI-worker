@@ -7,6 +7,7 @@ import type { Express, Request, Response } from 'express'
 import type { PipelineEngine } from '@ai-worker/pipeline-engine'
 import { DB_PATH } from '@ai-worker/shared'
 import { RunQueue, deployConfig } from './queue.js'
+import { liveFromDir } from './live-view.js'
 import { SettingsStore } from './settings.js'
 import { Autopilot } from './autopilot.js'
 import { AuditLog, describeChange } from './audit.js'
@@ -46,7 +47,7 @@ export interface RunControl {
   projects(): ControlProject[]
   /** Starts a run on the given engine; resolves when the run ends */
   /** Starts a run; with `agent`, only that agent works and the reviewers after it check its work */
-  start(req: { project: string; trade: string; task: string; agent?: string }, engine: PipelineEngine): Promise<{ outputDir: string; verdict: string; note?: string }>
+  start(req: { project: string; trade: string; task: string; agent?: string; workItemId?: string }, engine: PipelineEngine): Promise<{ outputDir: string; verdict: string; note?: string }>
   addProject?(req: {
     path: string; name?: string; trade: string; models?: Record<string, string>
     profile?: Record<string, unknown>; private?: string[]
@@ -76,6 +77,15 @@ export interface RunControl {
   saveWorkflow?(project: string, trade: string, patch: Record<string, unknown>): unknown
   createWorkflow?(project: string, from: string, name: string, id?: string): unknown
   removeWorkflow?(project: string, trade: string): void
+  workItems?(project: string): unknown
+  openWork?(project: string, title: string): unknown
+  getWork?(project: string, id: string): { id: string; assignee?: string; status: string } | undefined
+  assignWork?(project: string, id: string, agentId: string): { id: string; assignee?: string; status: string }
+  commentWork?(project: string, id: string, text: string): unknown
+  releaseWork?(project: string, id: string): unknown
+  wakeBrief?(project: string, id: string): string
+  sessions?(project: string): unknown
+  resetSessions?(project: string, agentId?: string): unknown
   skills?(project?: string): Array<{ id: string; name: string; description: string; tags: string[]; body: string; scope: string }>
   saveSkill?(s: { id: string; name: string; description?: string; tags?: string[]; body: string }): unknown
   removeSkill?(id: string): void
@@ -339,6 +349,34 @@ export function mountControl(
   app.post('/api/skills', (req, res) => guard(res, () => need('saveSkill')(body(req) as any)))
   app.post('/api/skills/:id/remove', (req, res) => guard(res, () => { need('removeSkill')(req.params.id); return { ok: true } }))
 
+  // ---------- durable work items ----------
+  app.get('/api/projects/:name/work', (req, res) => guard(res, () => ({ items: need('workItems')(project(req.params.name).name) })))
+  app.post('/api/projects/:name/work', (req, res) => guard(res, () => need('openWork')(project(req.params.name).name, String(body(req).title ?? ''))))
+  app.post('/api/projects/:name/work/:id/assign', (req, res) => guard(res, () => need('assignWork')(project(req.params.name).name, req.params.id, String(body(req).agentId ?? ''))))
+  app.post('/api/projects/:name/work/:id/comment', (req, res) => guard(res, () => {
+    const p = project(req.params.name)
+    const item = need('commentWork')(p.name, req.params.id, String(body(req).text ?? '')) as { id: string; assignee?: string }
+    if (body(req).wake === true) return wakeItem(p, req.params.id, String(body(req).agentId || item.assignee || ''), String(body(req).trade || ''))
+    return item
+  }))
+  app.post('/api/projects/:name/work/:id/release', (req, res) => guard(res, () => need('releaseWork')(project(req.params.name).name, req.params.id)))
+  app.post('/api/projects/:name/work/:id/wake', (req, res) => guard(res, () => {
+    const p = project(req.params.name)
+    const current = need('getWork')(p.name, req.params.id)
+    return wakeItem(p, req.params.id, String(body(req).agentId || current?.assignee || ''), String(body(req).trade || ''))
+  }))
+  app.get('/api/projects/:name/sessions', (req, res) => guard(res, () => ({ sessions: need('sessions')(project(req.params.name).name) })))
+  app.post('/api/projects/:name/sessions/reset', (req, res) => guard(res, () => need('resetSessions')(project(req.params.name).name, body(req).agentId ? String(body(req).agentId) : undefined)))
+
+  const wakeItem = (p: ControlProject, id: string, agentId: string, trade: string) => {
+    if (!agentId) throw new Error('Assign one agent first')
+    const item = need('assignWork')(p.name, id, agentId)
+    const brief = need('wakeBrief')(p.name, id)
+    const added = queue.addTask({ project: p.name, trade: trade || p.defaultTrade || 'software', task: brief, agent: agentId, workItemId: id })
+    queue.tick()
+    return { item, queued: added }
+  }
+
   // ---------- always-on & backlog ----------
   app.get('/api/projects/:name/backlog', (req, res) => guard(res, () => {
     const p = project(req.params.name)
@@ -410,12 +448,32 @@ export function mountControl(
   }))
   app.post('/api/runs/stop', (_, res) => guard(res, () => { queue.stopAll(); engine.stop(); return { ok: true } }))
 
+  // The team and conversation last drawn for this project, so Live survives a refresh.
+  app.get('/api/projects/:name/live', (req, res) => guard(res, () => {
+    const p = project(req.params.name)
+    const runningItem = queue.list().find((it) => it.project === p.name && it.status === 'running' && it.kind === 'task')
+    let best: { dir: string; at: number } | null = null
+    for (const dir of runDirs(p)) {
+      const at = runInfo(p, dir, false).startedAt
+      if (!best || at >= best.at) best = { dir, at }
+    }
+    const onDisk = best ? liveFromDir(best.dir, live(best.dir)) : null
+    if (runningItem && onDisk && runningItem.runId && best!.dir.split(sep).pop() === runningItem.runId) {
+      return { key: runningItem.id, project: p.name, state: onDisk }
+    }
+    const mem = [...queue.snapshots()].reverse().find((s) => s.project === p.name)
+    if (mem && (!onDisk || mem.state.startedAt >= onDisk.startedAt)) return { key: mem.key, project: p.name, state: mem.state }
+    if (!onDisk || !best) return { key: '', project: p.name, state: null }
+    return { key: `run:${best.dir.split(sep).pop()}`, project: p.name, state: onDisk }
+  }))
+
   app.get('/api/runs', (_, res) => guard(res, () =>
     control.projects().flatMap((p) => runDirs(p).map((dir) => runInfo(p, dir, live(dir)))).sort((a, b) => b.startedAt - a.startedAt).slice(0, 150)))
 
   app.get('/api/runs/:project/:id', (req, res) => guard(res, () => {
     const p = project(req.params.project)
     const dir = findRun(p, req.params.id)
+    const played = liveFromDir(dir, live(dir))
     return {
       ...runInfo(p, dir, live(dir)),
       dir,
@@ -423,6 +481,7 @@ export function mountControl(
       checks: JSON.parse(readIf(join(dir, 'checks.json')) || '[]'),
       steps: existsSync(join(dir, 'steps')) ? readdirSync(join(dir, 'steps')).sort() : [],
       files: deliveredFiles(p, dir),
+      chat: played?.chat ?? [],
       ...runEvidence(p, dir),
     }
   }))

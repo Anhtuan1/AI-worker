@@ -1,5 +1,6 @@
 import { spawn } from 'child_process'
 import type { LLMMessage, LLMResponse } from '@ai-worker/shared'
+import { sessionIdOf, type CliCall } from '../cli-call.js'
 import { trackModelProcess } from './live-process.js'
 
 /**
@@ -12,14 +13,16 @@ import { trackModelProcess } from './live-process.js'
  */
 export const claudeCliProvider = {
   providerName: 'claude-cli' as const,
-  async complete(model: string, messages: LLMMessage[]): Promise<LLMResponse> {
-    const { args, stdin } = buildClaudeCliCall(model, messages)
+  async complete(model: string, messages: LLMMessage[], call?: CliCall): Promise<LLMResponse> {
+    const { args, stdin } = buildClaudeCliCall(model, messages, call)
     const out = await runCli(process.env.CLAUDE_CLI_PATH || 'claude', args, stdin)
-    return parseClaudeCliOutput(out)
+    const parsed = parseClaudeCliOutput(out)
+    const sessionId = parsed.sessionId || sessionIdOf(call?.resumeSessionId) || sessionIdOf(call?.newSessionId)
+    return sessionId ? { ...parsed, sessionId } : parsed
   },
 }
 
-export function buildClaudeCliCall(model: string, messages: LLMMessage[]): { args: string[]; stdin: string } {
+export function buildClaudeCliCall(model: string, messages: LLMMessage[], call?: CliCall): { args: string[]; stdin: string } {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n')
   const chat = messages.filter((m) => m.role !== 'system')
   const last = chat[chat.length - 1]
@@ -30,6 +33,8 @@ export function buildClaudeCliCall(model: string, messages: LLMMessage[]): { arg
     ...(last?.images ?? []).map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } })),
     { type: 'text', text },
   ]
+  const resume = sessionIdOf(call?.resumeSessionId)
+  const fresh = sessionIdOf(call?.newSessionId)
   const args = [
     '-p',
     '--input-format', 'stream-json',
@@ -37,8 +42,9 @@ export function buildClaudeCliCall(model: string, messages: LLMMessage[]): { arg
     '--verbose',
     '--model', model.replace(/^claude-cli\//, '') || 'sonnet',
     '--tools', '',
-    '--no-session-persistence',
+    ...(resume || fresh ? [] : ['--no-session-persistence']),
     '--setting-sources', '',
+    ...(resume ? ['--resume', resume] : fresh ? ['--session-id', fresh] : []),
     ...(system ? ['--system-prompt', system] : []),
   ]
   const stdin = JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n'
@@ -47,6 +53,13 @@ export function buildClaudeCliCall(model: string, messages: LLMMessage[]): { arg
 
 export function parseClaudeCliOutput(stdout: string): LLMResponse {
   const lines = stdout.split(/\r?\n/).filter((l) => l.trim().startsWith('{'))
+  let sessionId: string | undefined
+  for (const line of lines) {
+    try {
+      const j = JSON.parse(line)
+      sessionId = sessionIdOf(j.session_id) || sessionIdOf(j.sessionId) || sessionId
+    } catch { /* the result loop reports a bad line */ }
+  }
   for (let i = lines.length - 1; i >= 0; i--) {
     let j: any
     try { j = JSON.parse(lines[i]) } catch { continue }
@@ -55,10 +68,11 @@ export function parseClaudeCliOutput(stdout: string): LLMResponse {
       throw new Error(`claude CLI: ${j.result || j.subtype || 'error'}${j.api_error_status ? ` (HTTP ${j.api_error_status})` : ''}`)
     }
     const u = j.usage ?? {}
-    return {
+    const parsed: LLMResponse = {
       content: String(j.result ?? ''),
       tokensUsed: (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
     }
+    return sessionId ? { ...parsed, sessionId } : parsed
   }
   throw new Error(`claude CLI returned no result. Output: ${stdout.slice(-300)}`)
 }

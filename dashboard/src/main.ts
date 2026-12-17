@@ -21,6 +21,7 @@ import { AgentComposer } from './agent-composer.js'
 import { LiveControls } from './live-controls.js'
 import { AgentThread } from './agent-thread.js'
 import { mergeRoster } from './roster.js'
+import { readLive, settledStatus, slimLive } from './live-snapshot.js'
 import { LoopPage } from './loop-page.js'
 import { FileEditors, fileIcon } from './editor.js'
 import { reg, host, syncPlugins, applyTheme, applyPrefs, currentTheme, notify, prefs } from './ext.js'
@@ -409,7 +410,12 @@ async function go(project: string | null, tab: Tab, fromUrl = false): Promise<vo
   if (tab === 'settings') void settingsTab.load()
   if (tab === 'skills') void skillsTab.load()
   if (tab === 'agents') void agentsTab.load()
-  if (tab === 'watch') state.update({}) // the canvas needs its real size to lay out
+  if (tab === 'watch') {
+    applySaved(route.project)
+    adoptReplay(route.project)
+    void loadSavedRun(route.project)
+    state.update({}) // the canvas needs its real size to lay out
+  }
   if (isDyn(tab)) shell.renderStatus()
 }
 const showTab = (tab: Tab) => void go(route.project, tab)
@@ -447,7 +453,10 @@ setInterval(() => void results.refresh(), 5000)
 
 // ---- Several runs at once: each queue item streams its own engine (runKey) ----
 const pipelines = new Map<string, PipelineState>()
+const projectsOf = new Map<string, string>()
 let watched = ''
+let queueReady = false
+const LIVE_STORE = 'aiw.live.v1'
 const switcher = document.getElementById('run-switch')!
 const logPane = document.getElementById('tab-logs')!
 
@@ -494,18 +503,100 @@ function logRow(agentId: string, line: string): void {
 
 const keyOf = (msg: any) => String(msg.runKey ?? '')
 const live = (p?: PipelineState) => !!p && ['running', 'paused'].includes(p.status)
-const watchedIsIdle = () => !live(pipelines.get(watched))
+const queueSaysLive = (key: string) => queue.some((q) => q.id === key && q.status === 'running')
+// A restored "running" view is idle once the queue says that engine has exited
+const watchedIsIdle = () => {
+  const p = pipelines.get(watched)
+  if (!live(p)) return true
+  if (!queueReady) return false
+  return !queueSaysLive(watched)
+}
+
+function settleWatched(): void {
+  if (!queueReady) return
+  let changed = false
+  for (const [key, p] of pipelines) {
+    const next = settledStatus(p.status, queue.find((q) => q.id === key)?.status, true)
+    if (next === p.status) continue
+    p.status = next
+    p.heldAgent = undefined
+    for (const agent of Object.values(p.agents)) {
+      if (agent.status === 'running' || agent.status === 'waiting') agent.status = next === 'error' ? 'error' : 'done'
+    }
+    changed = true
+  }
+  if (!queueSaysLive(watched)) ws.runKey = undefined
+  const running = [...pipelines.entries()].find(([key, p]) => queueSaysLive(key) && live(p))
+  if (running && watchedIsIdle()) watch(running[0])
+  else if (changed) state.update({})
+}
+
+/** Paint the team from this tab's last view, before the server answers. */
+function applySaved(project: string | null): void {
+  if (!project || (live(pipelines.get(watched)) && (!queueReady || queueSaysLive(watched)))) return
+  let saved: ReturnType<typeof readLive>
+  try { saved = readLive(sessionStorage.getItem(LIVE_STORE) ?? '') } catch { saved = null }
+  if (!saved || saved.project !== project) return
+  if (!pipelines.has(saved.key)) pipelines.set(saved.key, saved.state)
+  projectsOf.set(saved.key, project)
+  const cur = pipelines.get(watched)
+  if (cur && projectsOf.get(watched) === project && cur.startedAt >= saved.state.startedAt) return
+  watch(saved.key)
+  settleWatched()
+}
+
+/** A replay already received for this project, when the tab has not kept a newer view. */
+function adoptReplay(project: string | null): void {
+  if (!project || (queueReady && queueSaysLive(watched) && live(pipelines.get(watched)))) return
+  const found = [...pipelines.entries()].reverse().find(([key]) => projectsOf.get(key) === project)
+  if (!found) return
+  const cur = pipelines.get(watched)
+  if (cur && (projectsOf.get(watched) === project || !projectsOf.get(watched)) && cur.startedAt >= found[1].startedAt) return
+  watch(found[0])
+  settleWatched()
+}
+
+let liveToken = 0
+async function loadSavedRun(project: string | null): Promise<void> {
+  if (!project) return
+  const token = ++liveToken
+  let body: { key?: string; state?: PipelineState | null }
+  try { body = await api(`/api/projects/${encodeURIComponent(project)}/live`) } catch { return }
+  if (token !== liveToken || route.project !== project || currentTab !== 'watch') return
+  if (!body.state?.id || !body.key || !Object.keys(body.state.agents ?? {}).length) return
+  if (queueReady && queueSaysLive(watched) && live(pipelines.get(watched))) return
+  const cur = pipelines.get(watched)
+  if (cur?.id === body.state.id && (cur.chat?.length ?? 0) >= (body.state.chat?.length ?? 0)) return
+  if (cur && cur.id !== body.state.id && cur.startedAt > body.state.startedAt) return
+  pipelines.set(body.key, body.state)
+  projectsOf.set(body.key, project)
+  watch(body.key)
+  settleWatched()
+}
+
+function persistLive(): void {
+  const p = pipelines.get(watched)
+  if (!p || !watched) return
+  const project = projectsOf.get(watched) || queue.find((q) => q.id === watched)?.project || (currentTab === 'watch' ? route.project : null)
+  if (!project) return
+  try { sessionStorage.setItem(LIVE_STORE, JSON.stringify({ key: watched, project, state: slimLive(p) })) } catch { /* private mode or a full disk */ }
+}
 
 ws.on('init', (msg: any) => {
   const key = keyOf(msg)
   const s = msg.state as PipelineState
+  if (!s?.id || !s.agents) return
   pipelines.set(key, s)
-  // Follow a new run when nothing else is being watched live
-  if (key === watched || watchedIsIdle()) {
+  if (typeof msg.project === 'string' && msg.project) projectsOf.set(key, msg.project)
+  const replay = msg.replay === true
+  const sameProject = !route.project || !msg.project || msg.project === route.project
+  // Follow a new run when nothing else is being watched live. A finished replay stays on its project.
+  if ((key === watched || watchedIsIdle()) && (!replay || (sameProject && !!route.project))) {
     const fresh = state.pipeline?.id !== s.id
     watch(key)
-    if (fresh && live(s) && (currentTab === 'task' || currentTab === 'team')) showTab('watch')
+    if (!replay && fresh && live(s) && (currentTab === 'task' || currentTab === 'team')) showTab('watch')
   } else renderSwitcher()
+  settleWatched()
 })
 
 ws.on('agentChat', (msg: any) => {
@@ -577,6 +668,7 @@ ws.on('error', (msg: any) => ended(msg, 'error'))
 // ---- Queue, projects, settings pushed by the server ----
 function setQueue(items: QueueItem[]): void {
   queue = items
+  queueReady = true
   taskForm.setQueue(items)
   home.setQueue(items)
   shell.setData({ queue: items })
@@ -584,6 +676,7 @@ function setQueue(items: QueueItem[]): void {
   loopPage.set({ queue: items })
   renderSwitcher()
   renderExtra()
+  settleWatched()
 }
 ws.on('queue', (msg: any) => setQueue(msg.items as QueueItem[]))
 const loadQueue = () => api<QueueItem[]>('/api/queue').then(setQueue).catch(() => {})
@@ -699,6 +792,12 @@ loadApprovals()
 setInterval(loadApprovals, 5000)
 
 // ---- Connect ----
+let persistTimer: number | undefined
+state.subscribe(() => {
+  clearTimeout(persistTimer)
+  persistTimer = window.setTimeout(persistLive, 300)
+})
+window.addEventListener('pagehide', persistLive)
 ws.connect()
 
 console.log(`⚡ AI-Worker Dashboard connected to ${wsUrl}`)

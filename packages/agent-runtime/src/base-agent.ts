@@ -1,11 +1,16 @@
 import { EventEmitter } from 'events'
-import type { AgentConfig, LLMMessage, AgentStatus } from '@ai-worker/shared'
+import type { AgentConfig, LLMMessage, LLMResponse, AgentStatus } from '@ai-worker/shared'
+import type { CliCall } from './cli-call.js'
 import { getProvider } from './provider-factory.js'
 
 export abstract class BaseAgent extends EventEmitter {
   readonly config: AgentConfig
   status: AgentStatus = 'idle'
   logs: string[] = []
+  /** Set by the engine for one CLI call. Empty for a stateless call. */
+  cliCall?: CliCall
+  /** Session id returned by the last CLI call. */
+  lastSessionId?: string
 
   constructor(config: AgentConfig) {
     super()
@@ -25,11 +30,14 @@ export abstract class BaseAgent extends EventEmitter {
     ].join('\n')
   }
 
-  async complete(messages: LLMMessage[]): Promise<string> {
+  async complete(messages: LLMMessage[], call?: CliCall): Promise<string> {
     const provider = getProvider(this.config.model)
     const systemMsg: LLMMessage = { role: 'system', content: this.buildSystemPrompt() }
-    const result = await provider.complete(this.config.model, [systemMsg, ...messages])
+    const result = await (provider.complete as (model: string, messages: LLMMessage[], call?: CliCall) => Promise<LLMResponse>)(
+      this.config.model, [systemMsg, ...messages], call,
+    )
     this.addLog(`tokens: ${result.tokensUsed}`)
+    if (result.sessionId) this.lastSessionId = result.sessionId
     return result.content
   }
 

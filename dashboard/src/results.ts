@@ -1,9 +1,11 @@
 // "Results" tab: run list → verdict, checks, agent reports, delivered files (diff, preview, apply).
 import { api, apiBase, esc, runBadge, type RunDetail, type RunInfo } from './api.js'
 import { markdown, diffLines } from './markdown.js'
+import { conversationHtml } from './agent-thread.js'
 import { openCompare } from './diff.js'
 import { host } from './ext.js'
 import { stepAgent } from './step-agent.js'
+import { isImagePath, resultShots } from './result-shots.js'
 
 const FILE_STATE = { new: 'new', changed: 'changed', same: 'in project', locked: 'stays in run' }
 const fileName = (path: string) => { const i = path.lastIndexOf('/'); return i < 0 ? path : path.slice(i + 1) }
@@ -113,6 +115,7 @@ export class Results {
       <div class="rs-body">
         <nav class="rs-side">
           ${nav('summary', 'Summary')}
+          ${nav('conversation', 'Conversation', r.chat?.length ? `<em>${r.chat.length}</em>` : '')}
           <h4>Where the code changed (${r.files.length})</h4>
           ${r.files.length ? grouped(r.files).map((g) => `<div class="rs-dir" title="${esc(g.dir || 'project root')}">${esc(g.dir || 'project root')}</div>${g.files.map((f) => nav(`deliverables/${f.path}`, esc(fileName(f.path)), `<em class="st-${f.state}">${FILE_STATE[f.state]}</em>`)).join('')}`).join('') : '<div class="wb-note">None yet</div>'}
           <h4>Agent reports</h4>
@@ -129,10 +132,10 @@ export class Results {
     if (view === 'summary') {
       const summary = r.summary.replace(/^\*\*Task:\*\*[\s\S]*?(?=\n\*\*Trade:)/m, '')
       const rows = grouped(r.files).map((g) => `<div class="rs-dir">${esc(g.dir || 'project root')}</div>${g.files.map((f) => `<button class="rs-file" data-view="deliverables/${esc(f.path)}" title="${esc(f.path)}"><span class="name">${esc(fileName(f.path))}</span>${lineStat(f)}<em class="st-${f.state}">${FILE_STATE[f.state]}</em>${f.state === 'changed' || f.state === 'same' ? `<span class="rs-jump" data-open-path="${esc(f.path)}" title="Open the file in the project">↗</span>` : ''}</button>`).join('')}`).join('')
-      const runShots = (r.shots ?? []).map((p) => ({ src: `${apiBase}/api/runs/${encodeURIComponent(r.project)}/${encodeURIComponent(r.id)}/raw?path=${encodeURIComponent(p)}`, label: p }))
-      const uiShots = (r.uiShots ?? []).map((p) => ({ src: `${apiBase}/api/projects/${encodeURIComponent(r.project)}/raw?path=${encodeURIComponent(p)}`, label: p }))
-      const shots = [...runShots, ...uiShots]
+      const shots = resultShots(r, apiBase)
       el().innerHTML = `<div class="rs-map">
+        <h3>Conversation</h3>
+        <div class="rs-convo chat-log">${conversationHtml(r.chat)}</div>
         <h3>Where the code changed</h3>
         <p class="wb-note">The folder name is the path inside <b>${esc(r.project)}</b>. <b>New</b> and <b>changed</b> files are still only in this run, at <code>.ai-worker/output/${esc(r.id)}/deliverables</code>, until you Apply. The written report is <code>SUMMARY.md</code> in <code>.ai-worker/output/${esc(r.id)}</code>.</p>
         ${r.files.length ? rows : '<p class="wb-note">This run did not deliver any files.</p>'}
@@ -140,6 +143,15 @@ export class Results {
         ${shots.length ? `<div class="rs-shots">${shots.map((s) => `<a href="${esc(s.src)}" target="_blank" rel="noreferrer" title="${esc(s.label)}"><img src="${esc(s.src)}" alt="${esc(s.label)}"></a>`).join('')}</div>` : ''}
       </div><div class="md"><h3>Request</h3><p>${esc(r.task)}</p>${summary ? markdown(summary) : `<p>${r.status === 'running' ? 'Running. Each agent\'s report appears in the side column as it finishes.' : 'No summary.'}</p>`}
         <p class="wb-note">Run folder on this computer: <code>${esc(r.dir)}</code></p></div>`
+      return
+    }
+    if (view === 'conversation') {
+      el().innerHTML = `<div class="rs-convo chat-log rs-convo-fill">${conversationHtml(r.chat)}</div>`
+      return
+    }
+    if (isImagePath(view)) {
+      const src = `${apiBase}/api/runs/${encodeURIComponent(r.project)}/${encodeURIComponent(r.id)}/raw?path=${encodeURIComponent(view)}`
+      el().innerHTML = `<div class="rs-loc">Run image <code>${esc(view)}</code></div><div class="rs-shot"><a href="${esc(src)}" target="_blank" rel="noreferrer"><img src="${esc(src)}" alt="${esc(fileName(view))}"></a></div>`
       return
     }
     let f: { content: string; truncated: boolean; current: string | null }

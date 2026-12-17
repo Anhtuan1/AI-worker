@@ -7,8 +7,10 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs
 import { basename, dirname, join } from 'path'
 import { randomUUID } from 'crypto'
 import { PipelineEngine } from '@ai-worker/pipeline-engine'
+import type { PipelineState } from '@ai-worker/shared'
 import type { ControlProject, RunControl } from './control.js'
 import { applyFiles, deliveredFiles, findRun } from './control.js'
+import { rememberLive, slimLive, type LiveSnap } from './live-view.js'
 
 export type QueueStatus = 'queued' | 'waiting' | 'running' | 'done' | 'failed' | 'skipped' | 'cancelled'
 
@@ -30,6 +32,8 @@ export interface QueueItem {
   backlogId?: string
   /** A task for one agent of the workflow (it works, the reviewers check, it learns) */
   agent?: string
+  /** Durable work item this run continues. Absent means a new item. */
+  workItemId?: string
   status: QueueStatus
   createdAt: number
   startedAt?: number
@@ -68,6 +72,8 @@ export interface QueueHooks {
 export class RunQueue {
   items: QueueItem[] = []
   private engines = new Map<string, PipelineEngine>()
+  /** Finished runs still shown on Live after the engine is gone. Capped. */
+  private snaps: LiveSnap[] = []
   private timer: NodeJS.Timeout
 
   constructor(private control: RunControl, private file: string, private hooks: QueueHooks = {}) {
@@ -87,6 +93,9 @@ export class RunQueue {
   /** Engines of running tasks, by queue item id */
   active(): Map<string, PipelineEngine> { return this.engines }
 
+  /** Recent runs to draw again when a browser refreshes. Newest last. */
+  snapshots(): LiveSnap[] { return this.snaps }
+
   /** Output folders of runs in progress */
   activeDirs(): string[] {
     return [...this.engines.values()].map((e) => e.getState()?.outputDir).filter((d): d is string => !!d)
@@ -94,10 +103,10 @@ export class RunQueue {
 
   busyProject(name: string): boolean { return this.items.some((x) => x.project === name && OPEN.includes(x.status)) }
 
-  addTask(req: { project: string; trade: string; task: string; deploy?: boolean; autoApprove?: boolean; source?: 'owner' | 'autopilot'; backlogId?: string; agent?: string }): QueueItem[] {
+  addTask(req: { project: string; trade: string; task: string; deploy?: boolean; autoApprove?: boolean; source?: 'owner' | 'autopilot'; backlogId?: string; agent?: string; workItemId?: string }): QueueItem[] {
     const project = this.project(req.project)
     if (req.deploy && !deployConfig(project.path)) throw new Error(`Project "${project.name}" has no .ai-worker/deploy.json`)
-    const task = this.item({ kind: 'task', project: req.project, trade: req.trade, task: req.task, source: req.source ?? 'owner', backlogId: req.backlogId, ...(req.agent ? { agent: req.agent } : {}) })
+    const task = this.item({ kind: 'task', project: req.project, trade: req.trade, task: req.task, source: req.source ?? 'owner', backlogId: req.backlogId, ...(req.agent ? { agent: req.agent } : {}), ...(req.workItemId ? { workItemId: req.workItemId } : {}) })
     const added = [task]
     if (req.deploy) added.push(this.item({ kind: 'deploy', project: req.project, after: task.id, approved: !!req.autoApprove, source: req.source ?? 'owner' }))
     this.items.push(...added)
@@ -140,7 +149,7 @@ export class RunQueue {
   retry(id: string): QueueItem {
     const it = this.get(id)
     if (OPEN.includes(it.status)) throw new Error('This task has not finished')
-    const copy = this.item({ kind: it.kind, project: it.project, trade: it.trade, task: it.task, runs: it.runs, approved: it.approved, source: 'owner', backlogId: it.backlogId, ...(it.agent ? { agent: it.agent } : {}) })
+    const copy = this.item({ kind: it.kind, project: it.project, trade: it.trade, task: it.task, runs: it.runs, approved: it.approved, source: 'owner', backlogId: it.backlogId, ...(it.agent ? { agent: it.agent } : {}), ...(it.workItemId ? { workItemId: it.workItemId } : {}) })
     if (it.kind === 'deploy' && !it.runs) {
       const dep = this.items.find((x) => x.id === it.after)
       if (!dep?.runId) throw new Error('The run to deploy is no longer known')
@@ -224,7 +233,7 @@ export class RunQueue {
     engine.on('error', () => { /* reported through the queue item */ })
     this.engines.set(it.id, engine)
     this.hooks.attach?.(engine, it.id)
-    const done = this.control.start({ project: it.project, trade: it.trade!, task: it.task!, ...(it.agent ? { agent: it.agent } : {}) }, engine)
+    const done = this.control.start({ project: it.project, trade: it.trade!, task: it.task!, ...(it.agent ? { agent: it.agent } : {}), ...(it.workItemId ? { workItemId: it.workItemId } : {}) }, engine)
     it.runId = basename(engine.getState()?.outputDir ?? '') || undefined
     this.changed()
     try {
@@ -248,7 +257,18 @@ export class RunQueue {
         return
       }
       this.finish(it, /stopped by the user/i.test(msg) ? 'cancelled' : 'failed', /stopped by the user/i.test(msg) ? 'Stopped' : msg)
+    } finally {
+      this.remember(it.project, it.id, engine.getState())
     }
+  }
+
+  /** Keep the Live view after this engine is dropped. The task is not written twice: live.json leaves it blank. */
+  private remember(project: string, key: string, state: PipelineState | null): void {
+    if (!state?.id || !Object.keys(state.agents ?? {}).length) return
+    const slim = slimLive(state)
+    this.snaps = rememberLive(this.snaps, { key, project, state: slim })
+    if (!state.outputDir) return
+    try { writeFileSync(join(state.outputDir, 'live.json'), JSON.stringify({ ...slim, task: '' })) } catch { /* the run folder is enough */ }
   }
 
   private async runDeploy(it: QueueItem, dep?: QueueItem): Promise<void> {
