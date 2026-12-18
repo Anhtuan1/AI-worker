@@ -42,6 +42,7 @@
         "shell"
       ],
       "color": "#00ccff",
+      "from": ["pm"],
       "shellAllow": [
         "node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,4}",
         "php -l [^ ]+",
@@ -66,6 +67,7 @@
         "shell"
       ],
       "color": "#0088ff",
+      "from": ["planner"],
       "shellAllow": [
         "node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,4}",
         "php -l [^ ]+",
@@ -91,6 +93,8 @@
       ],
       "color": "#ff6600",
       "receivesChecks": true,
+      "sendBackTo": "coder",
+      "from": ["planner", "coder"],
       "shellAllow": [
         "node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,4}",
         "php -l [^ ]+",
@@ -116,7 +120,8 @@
       ],
       "color": "#c084fc",
       "receivesChecks": true,
-      "sendBackTo": "coder"
+      "sendBackTo": "coder",
+      "from": ["planner", "coder"]
     }
   ],
   "pipeline": [

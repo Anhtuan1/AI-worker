@@ -116,7 +116,7 @@ describe('dashboard control API', () => {
     const follow = (started as Array<Record<string, unknown>>)[1]
     expect(follow.route).toBe(false)
     expect(follow.agent).toBeUndefined()
-    expect(follow.maxRevisions).toBe(0)
+    expect(follow.maxRevisions).toBe(1)
     expect(follow.continuous).toBeUndefined()
     expect(follow.task).toContain('Round 2 of 3.')
     expect(follow.task).toContain('Keep the preferences button on the page.')
@@ -151,7 +151,7 @@ describe('dashboard control API', () => {
     await until(async () => started.length === 2)
     const follow = (started as Array<Record<string, unknown>>)[1]
     expect(follow.route).toBe(false)
-    expect(follow.maxRevisions).toBe(0)
+    expect(follow.maxRevisions).toBe(1)
     expect(follow.continuous).toBeUndefined()
     expect(follow.task).toContain('until the owner stops it')
     expect(follow.task).toContain('- The button is still missing after refresh.')

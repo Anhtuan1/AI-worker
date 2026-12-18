@@ -125,14 +125,25 @@ export function routerPrompt(task: string, team: { id: string; name: string; rol
   ].join('\n')
 }
 
+interface ChainMember {
+  id: string
+  name: string
+  receivesChecks?: boolean
+  sendBackTo?: string
+  hands?: string[]
+}
+
 /**
- * Make a plan a chain. A checker does not run before someone has read the project.
- * Each later brief says which task it continues.
+ * Make a plan a chain. A checker does not run before someone who can read the project.
+ * A checker's fixer is placed before that checker. Each later brief says which task it continues.
  */
-export function chainPlan(plan: RoutePlan, team: { id: string; name: string; receivesChecks?: boolean }[], request: string): RoutePlan {
+export function chainPlan(plan: RoutePlan, team: ChainMember[], request: string): RoutePlan {
   const tasks = plan.tasks.map((t) => ({ ...t }))
-  const isChecker = (t: RouteTask) => !t.create && team.some((a) => a.id === t.agentId && a.receivesChecks)
-  const reader = team.find((a) => !a.receivesChecks)
+  const member = (id: string) => team.find((a) => a.id === id)
+  const isChecker = (t: RouteTask) => !t.create && !!member(t.agentId)?.receivesChecks
+  const canRead = (a: ChainMember) => !a.receivesChecks && (a.hands ?? []).some((h) => h === 'repo' || h === 'shell')
+  // Hands name who can open the repo. A team with no hands keeps the first non-checker.
+  const reader = team.find(canRead) ?? team.find((a) => !a.receivesChecks)
   const firstChecker = tasks.findIndex(isChecker)
   const firstReader = tasks.findIndex((t) => !isChecker(t))
   if (reader && firstChecker !== -1 && (firstReader === -1 || firstReader > firstChecker)) {
@@ -154,6 +165,39 @@ export function chainPlan(plan: RoutePlan, team: { id: string; name: string; rec
       const [row] = tasks.splice(existing, 1)
       tasks.unshift(row)
     }
+  }
+  for (let i = 0; i < tasks.length; i++) {
+    const checker = tasks[i]
+    if (!isChecker(checker)) continue
+    const fixerId = member(checker.agentId)?.sendBackTo
+    const fixer = fixerId ? member(fixerId) : undefined
+    if (!fixerId || !fixer || fixer.receivesChecks) continue
+    if (tasks.slice(0, i).some((t) => t.agentId === fixerId)) continue
+    const later = tasks.findIndex((t, j) => j > i && t.agentId === fixerId)
+    let at = i
+    let row: RouteTask
+    if (later === -1) {
+      if (tasks.length >= MAX_ROUTE_TASKS) {
+        const drop = tasks.length - 1 === i ? i - 1 : tasks.length - 1
+        if (drop < 0) continue
+        tasks.splice(drop, 1)
+        if (drop < i) at = i - 1
+      }
+      if (tasks.length >= MAX_ROUTE_TASKS) continue
+      row = {
+        title: 'Make the change',
+        brief: [
+          'Do the work this check will judge. Leave the verdict to the checker.',
+          '',
+          `Request: ${request.trim().slice(0, 2000)}`,
+        ].join('\n'),
+        agentId: fixerId,
+      }
+    } else {
+      row = tasks.splice(later, 1)[0]
+    }
+    tasks.splice(at, 0, row)
+    i++
   }
   for (let i = 1; i < tasks.length; i++) {
     if (tasks[i].brief.includes('Continue from the previous task')) continue

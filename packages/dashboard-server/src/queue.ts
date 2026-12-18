@@ -252,9 +252,9 @@ export class RunQueue {
       ...(it.agent ? { agent: it.agent } : {}),
       ...(it.workItemId ? { workItemId: it.workItemId } : {}),
       ...(it.route === false ? { route: false } : {}),
-      // Each round is its own pass of the team. The workflow's inner cap stays off,
-      // so 4 rounds means 4 passes, and a continuous run can be stopped between passes.
-      ...((it.rounds || it.continuous) ? { maxRevisions: 0 } : {}),
+      // One fix inside this pass when a checker rejects. The next counted round is another queue item.
+      // The engine's continuous flag stays off, so Stop ends the pass and 4 rounds stay 4 passes.
+      ...((it.rounds || it.continuous) ? { maxRevisions: 1 } : {}),
     }, engine)
     it.runId = basename(engine.getState()?.outputDir ?? '') || undefined
     this.changed()

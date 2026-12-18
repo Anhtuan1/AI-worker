@@ -222,3 +222,69 @@ describe('flow connections', () => {
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })
+
+describe('software check loop', () => {
+  const pass = [
+    'The button is on the page.',
+    'VERDICT: APPROVE',
+    '',
+    'command results (turn 1)',
+    '```text',
+    'RESULT: PASS',
+    'acceptance: reports/ui/home/acceptance.json',
+    'ruler: 0123456789abcdef',
+    '```',
+  ].join('\n')
+
+  const watch = (agent: ScriptedAgent, order: string[]) => {
+    const run = agent.run.bind(agent)
+    agent.run = async (input: string) => {
+      order.push(agent.config.id)
+      return run(input)
+    }
+  }
+
+  async function runLoop(reviewAgain: string, maxRevisions = 1) {
+    const dir = mkdtempSync(join(tmpdir(), 'trade-run-'))
+    const order: string[] = []
+    const pm = new ScriptedAgent({ id: 'pm' }, ['PM-SCOPE'])
+    const planner = new ScriptedAgent({ id: 'planner', from: ['pm'], hands: ['shell', 'repo'] }, ['PLAN'])
+    const coder = new ScriptedAgent({ id: 'coder', from: ['planner'] }, ['```file:app.txt\nv1\n```', '```file:app.txt\nv2\n```'])
+    const reviewer = new ScriptedAgent({
+      id: 'reviewer', receivesChecks: true, sendBackTo: 'coder', from: ['planner', 'coder'], hands: ['text'],
+    }, ['VERDICT: APPROVE', reviewAgain])
+    const tester = new ScriptedAgent({
+      id: 'tester', hands: ['browser', 'text'], receivesChecks: true, sendBackTo: 'coder', from: ['planner', 'coder'],
+    }, ['The button is missing from the preferences screen.\nVERDICT: REJECT', pass])
+    for (const agent of [pm, planner, coder, reviewer, tester]) watch(agent, order)
+    try {
+      const result = await new PipelineEngine().startTrade({
+        pack: getTradePack('software'), task: 'Keep the preferences button.', models: { reasoning: 'x', fast: 'x' },
+        configDir: join(dir, 'cfg'), outputRoot: dir, projectRoot: dir,
+        agents: [pm, planner, coder, reviewer, tester], maxRevisions,
+      })
+      return { result, order, pm, planner, coder, reviewer, tester }
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  }
+
+  it('one rejection fixes once, then the code reviewer and the tester both check again', async () => {
+    const { result, order, planner, coder, reviewer, tester } = await runLoop('DIFF-ONLY-REVIEW\nVERDICT: APPROVE')
+    expect(result.verdict).toBe('approved')
+    expect(order).toEqual(['pm', 'planner', 'coder', 'reviewer', 'tester', 'coder', 'reviewer', 'tester'])
+    expect(planner.inputs[0]).toContain('PM-SCOPE')
+    expect(coder.inputs[0]).toContain('PLAN')
+    expect(coder.inputs[0]).not.toContain('PM-SCOPE')
+    expect(coder.inputs[1]).toContain('The button is missing')
+    expect(coder.inputs).toHaveLength(2)
+    expect(reviewer.inputs).toHaveLength(2)
+    expect(tester.inputs).toHaveLength(2)
+    expect(tester.inputs[0]).not.toContain('DIFF-ONLY-REVIEW')
+    expect(tester.inputs[1]).not.toContain('DIFF-ONLY-REVIEW')
+  })
+
+  it('stops the pass when the code reviewer still rejects after the one fix', async () => {
+    const { result, coder } = await runLoop('The diff drops the login check.\nVERDICT: REJECT', 2)
+    expect(result.verdict).toBe('rejected')
+    expect(coder.inputs).toHaveLength(2)
+  })
+})

@@ -151,7 +151,9 @@ export class PipelineEngine extends EventEmitter {
    * Run a trade pack. Without `route`, agents run in order and each sees the whole task.
    * With `route`, one assigner splits the task and may add agents copied from the team.
    * Files delivered as ```file:<path> blocks land in <outputDir>/deliverables. Reviewer agents
-   * get the deterministic check report; a REJECT sends the producer back with a clearer requirement.
+   * get the deterministic check report. A REJECT sends the producer back once, then the same
+   * checker runs again. A browser checker also reruns the code reviewer before it rechecks the
+   * interface. That inner fix does not repeat inside the same pass.
    */
   async startTrade(options: TradeRunOptions): Promise<TradeRunResult> {
     const { pack, task } = options
@@ -265,10 +267,15 @@ export class PipelineEngine extends EventEmitter {
         }
         previewNote = `\n\n# Delivered changes (not yet in the project)\n${where}\n\`\`\`diff\n${diff}\n\`\`\``
       }
-      // Flow: the agent reads only the agents it is connected to (and its own earlier rounds)
+      // A set `from` is the read list, including on a routed run. An empty `from` on a routed
+      // run sees the earlier assigned agents. A full pipeline with no `from` sees every earlier step.
       const from = agent.config.from
-      const linked = new Set(priorIds)
-      const seen = steps.filter((s) => s.agentId === agent.config.id || linked.has(s.agentId) || !from?.length || from.includes(s.agentId))
+      const seen = steps.filter((s) => {
+        if (s.agentId === agent.config.id) return true
+        if (from?.length) return from.includes(s.agentId)
+        if (priorIds.length) return priorIds.includes(s.agentId)
+        return true
+      })
       const ownerLines = this.ownerPrompt()
       const noted = this.ownerNotes.length
       const ownerAside = () => {
@@ -389,7 +396,10 @@ export class PipelineEngine extends EventEmitter {
     // Without a router this is the pack order, each agent seeing the whole request.
     let work: { agent: BaseAgent; task: string }[] = specialists.map((agent) => ({ agent, task }))
     if (router) {
-      const team = specialists.map((a) => ({ id: a.config.id, name: a.config.name, role: a.config.role, receivesChecks: a.config.receivesChecks }))
+      const team = specialists.map((a) => ({
+        id: a.config.id, name: a.config.name, role: a.config.role,
+        receivesChecks: a.config.receivesChecks, sendBackTo: a.config.sendBackTo, hands: a.config.hands,
+      }))
       const threadNote = this.workThread ? `\n\n# Work thread\n${this.workThread}` : ''
       const asked = await this.askRouter(router, routerPrompt(task, team, policy ? projectLayout(policy.cwd) : undefined) + threadNote)
       if (asked.skipped) {
@@ -427,6 +437,17 @@ export class PipelineEngine extends EventEmitter {
       const named = to && ([...earlier].reverse().find((a) => a.config.id === to) || specialists.find((a) => a.config.id === to && !a.config.receivesChecks))
       return named || [...earlier].reverse().find((a) => !a.config.receivesChecks)
     }
+    // The code reviewer is the nearest checker that does not drive the browser.
+    const codeChecker = (i: number, checker: BaseAgent) => {
+      const isCode = (a: BaseAgent) => !!a.config.receivesChecks && !a.config.hands?.includes('browser') && a.config.id !== checker.config.id
+      const earlier = work.slice(0, i).map((w) => w.agent)
+      return [...earlier].reverse().find(isCode) ?? specialists.find(isCode)
+    }
+    const priorFor = (who: BaseAgent, fallback: string[]) => {
+      if (!router) return []
+      const at = work.findIndex((w) => w.agent.config.id === who.config.id)
+      return at === -1 ? fallback : work.slice(0, at).map((w) => w.agent.config.id)
+    }
     try {
       for (let i = 0; i < work.length; i++) {
         const item = work[i]
@@ -437,6 +458,7 @@ export class PipelineEngine extends EventEmitter {
 
         let revision = 0
         let carried: string[] = []
+        let skipFinalLesson = false
         while (rejected(rec.output) && (options.continuous || revision < maxRevisions)) {
           // Stop ends the run. A break here would still return a verdict and the queue would start another round.
           if (this.stopped) throw this.stopped
@@ -465,15 +487,37 @@ export class PipelineEngine extends EventEmitter {
           const produced = await runStep(producer, revision, carriedText, nextBrief, priorIds)
           // A skipped producer does not get another review round
           if (produced.skipped) break
+          if (agent.config.hands?.includes('browser')) {
+            // One coder fix, then the code reviewer looks at the diff, then this tester checks the UI again.
+            const code = codeChecker(i, agent)
+            let codeRejected = false
+            if (code) {
+              const brief = [...work.slice(0, i)].reverse().find((w) => w.agent.config.id === code.config.id)?.task ?? task
+              const reviewed = await runStep(code, revision, undefined, brief, priorFor(code, priorIds))
+              if (reviewed.skipped) break
+              codeRejected = rejected(reviewed.output)
+              if (codeRejected) {
+                try {
+                  addLessons(configDir, { trade: pack.id, agent: producer.config.id, reviewer: code.config.id, run: basename(outputDir), texts: extractLessons(reviewed.output) })
+                } catch { /* lessons help; they never fail a run */ }
+                rec = reviewed
+              }
+            }
+            const again = await runStep(agent, revision, undefined, item.task, priorIds)
+            if (again.skipped) break
+            if (rejected(again.output) || !codeRejected) rec = again
+            else skipFinalLesson = true
+            break
+          }
           rec = await runStep(agent, revision, undefined, item.task, priorIds)
           if (rec.skipped) break
         }
         // A skipped reviewer does not count as approval
         if (rec.skipped) continue
         verdict = rejected(rec.output) ? 'rejected' : 'approved'
-        // A final rejection teaches too
+        // A final rejection teaches too. A code-reviewer rejection on the browser path was saved above.
         const producer = revisor(i)
-        if (verdict === 'rejected' && producer) {
+        if (verdict === 'rejected' && producer && !skipFinalLesson) {
           try {
             addLessons(configDir, { trade: pack.id, agent: producer.config.id, reviewer: agent.config.id, run: basename(outputDir), texts: extractLessons(rec.output) })
           } catch { /* see above */ }

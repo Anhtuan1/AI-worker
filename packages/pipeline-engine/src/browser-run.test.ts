@@ -158,7 +158,10 @@ describe('software tester loop', () => {
     expect(refuseReason('node {pack}/tools/browser-run.mjs find', policy)).toBeNull()
     expect(refuseReason(`node {pack}/tools/browser-run.mjs run ${join(dir, 'a.scenario.json')} {output}/browser`, policy)).toBeNull()
     expect(refuseReason('node {pack}/tools/browser-run.mjs run a.json && rm -rf /', policy)).toMatch(/operators|allowlist/)
-    expect(pack.agents.find((a) => a.id === 'tester')).toMatchObject({ receivesChecks: true, sendBackTo: 'coder', hands: expect.arrayContaining(['browser', 'shell']) })
+    expect(pack.agents.find((a) => a.id === 'planner')).toMatchObject({ from: ['pm'] })
+    expect(pack.agents.find((a) => a.id === 'coder')).toMatchObject({ from: ['planner'] })
+    expect(pack.agents.find((a) => a.id === 'reviewer')).toMatchObject({ receivesChecks: true, sendBackTo: 'coder', from: ['planner', 'coder'] })
+    expect(pack.agents.find((a) => a.id === 'tester')).toMatchObject({ receivesChecks: true, sendBackTo: 'coder', from: ['planner', 'coder'], hands: expect.arrayContaining(['browser', 'shell']) })
 
     writeFileSync(join(dir, 'bad.scenario.json'), JSON.stringify({
       name: 'remote', baseUrl: 'https://example.com', steps: [{ do: 'goto', path: '/' }],

@@ -89,6 +89,44 @@ describe('parseRoutePlan', () => {
     expect(ordered.tasks[1].brief).toContain('Continue from the previous task "Opening" (Writer)')
   })
 
+  it('reads with the agent who has the repo, and puts the fixer before each checker', () => {
+    const software = [
+      { id: 'pm', name: 'PM', hands: ['text'] },
+      { id: 'planner', name: 'Planner', hands: ['repo', 'shell'] },
+      { id: 'coder', name: 'Coder', hands: ['repo', 'shell'] },
+      { id: 'reviewer', name: 'Reviewer', receivesChecks: true, sendBackTo: 'coder', hands: ['text'] },
+      { id: 'tester', name: 'Tester', receivesChecks: true, sendBackTo: 'coder', hands: ['browser'] },
+    ]
+    const onlyTester = chainPlan({
+      tasks: [{ title: 'Test', brief: 'Test adding a member.', agentId: 'tester' }],
+    }, software, 'Add a member')
+    expect(onlyTester.tasks.map((t) => t.agentId)).toEqual(['planner', 'coder', 'tester'])
+    expect(onlyTester.tasks[0].title).toBe('Understand the project')
+    expect(onlyTester.tasks[1].title).toBe('Make the change')
+
+    const onlyReviewer = chainPlan({
+      tasks: [{ title: 'Review', brief: 'Review the diff.', agentId: 'reviewer' }],
+    }, software, 'Add a member')
+    expect(onlyReviewer.tasks.map((t) => t.agentId)).toEqual(['planner', 'coder', 'reviewer'])
+
+    const both = chainPlan({
+      tasks: [
+        { title: 'Review', brief: 'Review the diff.', agentId: 'reviewer' },
+        { title: 'Test', brief: 'Test the screen.', agentId: 'tester' },
+      ],
+    }, software, 'Add a member')
+    expect(both.tasks.map((t) => t.agentId)).toEqual(['planner', 'coder', 'reviewer', 'tester'])
+
+    const textOnly = [
+      { id: 'pm', name: 'PM', hands: ['text'] },
+      { id: 'editor', name: 'Editor', receivesChecks: true, hands: ['text'] },
+    ]
+    const fallback = chainPlan({
+      tasks: [{ title: 'Check', brief: 'Check it.', agentId: 'editor' }],
+    }, textOnly, 'req')
+    expect(fallback.tasks.map((t) => t.agentId)).toEqual(['pm', 'editor'])
+  })
+
   it('clarifies a failed check and keeps a rewritten brief', () => {
     const text = clarifyRequirement('Write the opening paragraph.', 'The rent figure 100 is missing.\nVERDICT: REJECT')
     expect(text).toContain('The previous attempt failed a check')
@@ -131,7 +169,7 @@ describe('routed trade run', () => {
     })
     const router = new ScriptedAgent({ id: 'router', name: 'Router' }, [plan])
     const writer = new ScriptedAgent({ id: 'writer', name: 'Writer', role: 'Reads the project' }, ['Owner web is aicc-center on port 8020.'])
-    const editor = new ScriptedAgent({ id: 'editor', name: 'Editor', receivesChecks: true, from: ['nobody'] }, ['VERDICT: APPROVE'])
+    const editor = new ScriptedAgent({ id: 'editor', name: 'Editor', receivesChecks: true }, ['VERDICT: APPROVE'])
     const result = await start(new PipelineEngine(), [writer, editor], { route: true, routerAgent: router })
     expect(result.verdict).toBe('approved')
     expect(writer.inputs[0]).toContain('Read the project before anyone else works')
@@ -139,6 +177,28 @@ describe('routed trade run', () => {
     expect(editor.inputs[0]).toContain('Test adding a member in the owner web.')
     expect(editor.inputs[0]).toContain('Continue from the previous task "Understand the project" (Writer)')
     expect(editor.inputs[0]).toContain('Owner web is aicc-center on port 8020.')
+  })
+
+  it('a routed checker reads only the agents named in from', async () => {
+    const plan = JSON.stringify({
+      tasks: [
+        { title: 'Read', brief: 'Find the studio screen.', agentId: 'writer' },
+        { title: 'Check', brief: 'Check the studio screen.', agentId: 'editor' },
+      ],
+    })
+    const run = async (from: string[]) => {
+      const router = new ScriptedAgent({ id: 'router', name: 'Router' }, [plan])
+      const writer = new ScriptedAgent({ id: 'writer', name: 'Writer' }, ['Owner web is aicc-center on port 8020.'])
+      const editor = new ScriptedAgent({ id: 'editor', name: 'Editor', receivesChecks: true, from }, ['VERDICT: APPROVE'])
+      await start(new PipelineEngine(), [writer, editor], { route: true, routerAgent: router })
+      return editor.inputs[0]
+    }
+    const blocked = await run(['nobody'])
+    rmSync(dir, { recursive: true, force: true })
+    expect(blocked).toContain('Check the studio screen.')
+    expect(blocked).not.toContain('Owner web is aicc-center on port 8020.')
+    const open = await run(['writer'])
+    expect(open).toContain('Owner web is aicc-center on port 8020.')
   })
 
   it('splits one request into a small brief per agent', async () => {
