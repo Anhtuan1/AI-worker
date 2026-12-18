@@ -6,7 +6,50 @@
 
 ## What is AI-Worker?
 
-AI-Worker runs a company of AI agents from a browser workbench (and from the CLI). You add a project, the AI reads it, and a team of agents does the work: plan, build, review, and, for software, check the interface in a browser. Each agent can use a different model — Claude CLI, Grok CLI, Codex CLI, Grok (xAI), DeepSeek, Anthropic, OpenAI, Gemini, an AI proxy, or Ollama. Agents talk to GitHub, Jira, Figma and Slack through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), and they can ask you a question without stopping the rest of the run.
+AI-Worker runs a company of AI agents on your own computer, from a browser workbench and from the CLI. You point it at a project folder. The team reads that folder, does the work, and leaves evidence you can open: a summary, the files they delivered, and, for a screen, screenshots.
+
+For software the loop is closed. The planner writes the steps and, for a page, the acceptance file. The coder changes the code. The reviewer judges the diff. The tester launches the app, runs the scenario, and keeps the screenshots. A rejection names what failed and goes back to the coder. The next run still sees the last checked result, because that result is saved as a skill.
+
+Each agent can use a different model — Claude CLI, Grok CLI, Codex CLI, Grok (xAI), DeepSeek, Anthropic, OpenAI, Gemini, an AI proxy, or Ollama. You sign in with the CLI already on this computer, or you save an API key. Agents talk to GitHub, Jira, Figma and Slack through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io). A question to you does not stop the rest of the run. A push, a pull request, and a deploy wait until you approve them.
+
+## How a software task runs
+
+The picture above is the built-in software team: PM, Planner, Coder, Reviewer, Tester. **New task** with **Who answers** set to **The team** starts that line. A named model answers only in the side panel and does not run the team.
+
+1. **PM** writes the scope: what is in, what "done" means, and what must stay as it is.
+2. **Planner** reads the project and turns the scope into ordered steps. For a screen, the planner writes the acceptance file the tester will grade. The planner reads the PM, and is the one with the repo and shell hands, so a routed run still starts by reading the project.
+3. **Coder** writes the change and the tests, and reads the planner. Two skills are attached: **Test first** (show the failure, fix it, quote the before and after) and **Minimal change** (touch only what the task needs, deliver whole files).
+4. **Reviewer** checks the diff against the plan, the done criteria, and the business rules. The reviewer reads the planner and the coder, uses **Review checklist**, and stays in the code. A rejection names the file and the fix, and goes back to the coder.
+5. **Tester** launches or opens the app, runs the scenario whose name matches the task, and writes `reports/ui/<feature>/latest/` (the report and the screenshots). The tester reads the planner and the coder, and uses **UI evidence**. A pass is `RESULT: PASS` with `selfGraded: no` and an acceptance file the planner wrote. A missing acceptance file, a skipped scenario on a delivered page, or no matching scenario is a rejection. The tester does not type a password and does not click pay, delete, or deploy.
+
+**One fix inside the pass.** A reviewer rejection sends the work to the coder once; that same reviewer checks the fix. A tester rejection does the same, then the nearest earlier checker who does not drive the browser looks at the diff, and the tester checks the screen again. On this built-in team that checker is the reviewer. The pass ends there. Stop during the fix ends the pass. It does not start another round by itself.
+
+**The next round is another full pass.** **If a reviewer rejects, try again** is on by default, and **Rounds** is 4 (any number from 1 to 99). Each round keeps the earlier reasons and can add detail. After the last counted round, the queue stops. **Until I stop** adds one more pass after a rejection, an approval, or a run with no review, until you press Stop or Cancel. An approval on a counted round does not queue another pass. With try-again turned off, a code reviewer can send the work back twice inside that single run. A tester rejection still gets one fix, then the screen is checked again.
+
+**What the run leaves behind.**
+
+| Where | What |
+|---|---|
+| `output/<run>/SUMMARY.md` | The verdict and the conversation |
+| Delivered files in that run folder | The files the agents wrote, ready for **Apply** |
+| `reports/ui/<feature>/latest/` | The browser report and the screenshots |
+| `<project>/.ai-worker/skills/` | What the tools confirmed, for the next run |
+| `<project>/.ai-worker/lessons.json` | The points a reviewer raised, shown to the agent who has to fix them |
+
+**Results** opens on that conversation, names each changed file, and shows the screenshots as pictures. **Apply** copies new and changed files into the project. **Run again** queues the same request. Push, a pull request, and deploy stay behind an approval.
+
+**What the team remembers.** After the run, two skills are written from tool output only. There is no extra model call. The request body is not copied. A one-line title is kept when it contains no password, token, or mail address.
+
+- `project-knowledge` is shared. Use it when the task names a path, a screen, or a port in this project.
+- `exp-<agent>` belongs to that agent. Use it when the agent continues earlier work here.
+
+The top of each file is **Last checked result**: the latest `RESULT`, `VERDICT`, delivered path, and, when the runner printed one, the report under `reports/`. The description is the "use when" line, and it quotes the result and the verdict. Every later run sees that line. The rest of the file is added only when the task matches. The agent card shows **experienced**.
+
+A project team you draw yourself follows the same links: **Reads results of** (`from`) and, for a reviewer, **When rejecting, send back to** (`sendBackTo`). On a team with more than one code checker, the UI recheck goes to the nearest earlier checker that does not drive the browser.
+
+**A usage limit parks that task only.** When a model reports a usage limit, rate limit, or HTTP 429, the current call stops at once. The task goes back in line until the reset time in the error, or for 30 minutes when the error names no clock. Other tasks, including tasks in other projects, still start. After three waits the task fails. The queue note names the retry time.
+
+The other trades (design, video, content, accounting, finance, consulting) use the same workbench and the same queue. Their teams and their evidence are described in [docs/trades.md](docs/trades.md).
 
 ## Architecture
 
@@ -29,6 +72,8 @@ The workbench is the UI you use day to day. Open it with `ai-worker ui` at http:
 ## Quick Start
 
 ### Install
+
+Node.js 22 or newer, and pnpm.
 
 ```bash
 git clone https://github.com/Anhtuan1/AI-worker.git
@@ -153,11 +198,7 @@ The dashboard is organised **per project**.
   - **📦 Results**: this project's runs. The summary opens with **Conversation** (the same thread) and names each changed file and the folder it belongs to inside the project. Screenshots open as pictures, on the summary and when you select the file. **Conversation** is also its own item in the side list. **↻ Run again** queues the same request for the whole team. Open an agent report and **↻ Run this step again** queues that step; the reviewers after it still check the work. Both buttons are on a run the reviewer rejected. **Apply** copies new and changed files into the project. **⬆ Deploy** and **↪ Follow up** sit beside them. The queue is on **New task**.
   - **💡 Backlog**: PO proposals and your ideas.
   - **⚙️ Project settings**: always-on and AI, auto-apply, rules, advanced workflows, remove project.
-- **Agents learn.** After a run, notes are written under `.ai-worker/skills/` from the run's own output. There is no extra model call, and the request text is not copied.
-  - `project-knowledge`: facts the tools confirmed, shared by the team.
-  - `exp-<agent>`: what that agent delivered, and what a reviewer rejected.
-
-  A later run always sees the short "when to use" line. The body is added only when the task matches. The card shows **🧠 experienced** when an experience skill is attached.
+- **Agents learn.** After a run, the last checked result is saved as a skill under `.ai-worker/skills/`. The details, including which skill each software agent starts with, are in [How a software task runs](#how-a-software-task-runs). The card shows **🧠 experienced** when an experience skill is attached.
 - **Global pages**, reachable from anywhere (with **← project** to go back):
   - 📚 Agent library: the templates.
   - 🧩 Skill: the skill library.
@@ -302,7 +343,7 @@ Per project, in **⚙️ Project settings**:
 
 Always-on works while the dashboard server runs. To keep it running, turn on **Settings → Start with Windows** (or run `ai-worker autostart on`). It puts a hidden launcher in your Startup folder; the server log goes to `~/.ai-worker/server.log`.
 
-When the AI hits its usage limit (for example the Claude subscription's 5-hour limit), the task is not failed: it goes back in line and AI work waits until the reset time given in the error, up to 3 times.
+When a model hits its usage limit, that one task waits until the reset time and the rest of the queue keeps going. See [How a software task runs](#how-a-software-task-runs).
 
 ### Agents and their flow
 - **Agent tab**: the template library. It has 16 ready-made agents in 7 groups: Product Owner, Requirements analyst, PHP developer, Frontend developer, Node.js backend developer, DevOps, QA tester, Security reviewer, Code reviewer, SEO strategist, Content writer, Content editor, Translator, Data analyst, UX designer, Sales copywriter.
@@ -385,7 +426,7 @@ Without a built dashboard, the CLI still runs the pipeline and serves a placehol
 | `full` | All 6 agents | Complete pipeline |
 | `custom` | User-selected | Flexible |
 
-The software **trade** (what `init` creates) is separate from these presets. Its order is PM → Planner → Coder → Reviewer → Tester. The reviewer checks the code. The tester launches the app, runs the scenario, and writes screenshots under `reports/ui/<feature>/latest/`. A rejection goes back to the coder, up to 2 times, then the run stops. Queue it again from Results.
+The software **trade** (what `init` creates) is separate from these presets. Its order is PM → Planner → Coder → Reviewer → Tester. How a rejection is fixed, how many rounds run, and where the screenshots and skills go is in [How a software task runs](#how-a-software-task-runs).
 
 ## Multi-AI Support
 

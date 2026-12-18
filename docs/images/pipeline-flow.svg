@@ -69,12 +69,12 @@
   <line x1="688" y1="168" x2="762" y2="168" stroke="#ff6600" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrPurple)"/>
   <line x1="838" y1="168" x2="922" y2="168" stroke="#c084fc" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrGray)"/>
 
-  <!-- Rejection returns to the coder, from both the reviewer and the tester. -->
+  <!-- Rejection returns to the coder, from both the reviewer and the tester. One fix inside the pass. -->
   <path d="M650 202 C650 300, 500 300, 500 206" fill="none" stroke="#ff6600" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrBack)" opacity="0.9"/>
   <path d="M800 202 C800 332, 500 332, 500 206" fill="none" stroke="#c084fc" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrBackP)" opacity="0.9"/>
   <text x="48" y="300" font-family="Arial, sans-serif" font-size="11" fill="#ff8833">orange — code rejected</text>
   <text x="48" y="318" font-family="Arial, sans-serif" font-size="11" fill="#c084fc">purple — interface rejected</text>
-  <text x="48" y="336" font-family="Arial, sans-serif" font-size="11" fill="#ffffff" opacity="0.55">both return to the coder, up to 2 rounds</text>
+  <text x="48" y="336" font-family="Arial, sans-serif" font-size="11" fill="#ffffff" opacity="0.55">one fix in this pass, then the next round (default 4)</text>
 
   <circle cx="62" cy="168" r="34" fill="url(#circGray)" stroke="#555566" stroke-width="2"/>
   <text x="62" y="164" text-anchor="middle" font-size="18">👤</text>
