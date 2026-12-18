@@ -10,7 +10,7 @@ import { join } from 'path'
 import { existsSync } from 'fs'
 import { findDashboardDist } from '../dashboard-dist.js'
 import { getTradePack } from '@ai-worker/agent-runtime'
-import { readCompany, readAgentOverrides, projectTradesDir } from '../company.js'
+import { readCompany, readAgentOverrides, projectTradesDir, withTradeSkills } from '../company.js'
 import { recordSession } from '../agent-learning.js'
 
 export function startCommand(): Command {
@@ -107,7 +107,7 @@ export function startCommand(): Command {
       try {
         if (pack) {
           const models = company?.models ?? { reasoning: 'claude-sonnet-4-6', fast: 'claude-haiku-4-5' }
-          const result = await engine.startTrade({ pack, task, configDir, models, overrides: readAgentOverrides(configDir, pack.pipeline), route: true })
+          const result = await engine.startTrade({ pack, task, configDir, models, overrides: withTradeSkills(pack, readAgentOverrides(configDir, pack.pipeline), configDir), route: true })
           const failed = result.checks.filter((c) => c.status === 'fail')
           let learned = ''
           try {

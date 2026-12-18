@@ -68,6 +68,7 @@
       ],
       "color": "#0088ff",
       "from": ["planner"],
+      "skills": ["test-first", "minimal-diff"],
       "shellAllow": [
         "node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,4}",
         "php -l [^ ]+",
@@ -95,6 +96,7 @@
       "receivesChecks": true,
       "sendBackTo": "coder",
       "from": ["planner", "coder"],
+      "skills": ["review-checklist"],
       "shellAllow": [
         "node \\{pack\\}/tools/peek\\.mjs (?:tree|read|grep|log|runs|run)(?: (?:[^\\s\"']+|\"[^\"]*\"|'[^']*')){0,4}",
         "php -l [^ ]+",
@@ -121,7 +123,8 @@
       "color": "#c084fc",
       "receivesChecks": true,
       "sendBackTo": "coder",
-      "from": ["planner", "coder"]
+      "from": ["planner", "coder"],
+      "skills": ["ui-evidence"]
     }
   ],
   "pipeline": [

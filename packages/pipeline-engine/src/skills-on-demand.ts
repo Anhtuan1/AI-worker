@@ -16,14 +16,15 @@ const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1)
 
 /** One line the agent always sees: when to use the skill, and when not to. */
 export function skillBrief(skill: { id: string; name: string; description?: string }): string {
+  const d = (skill.description ?? '').replace(/\s+/g, ' ').trim()
+  // A skill file that already says when to use it (including a saved last result) is the routing line.
+  if (/use when/i.test(d)) return clip(d, 240)
   if (skill.id === 'project-knowledge') {
     return "Use when the task names a path, folder, screen, or localhost port in this project. Don't use when the task has no project path and does not continue earlier work."
   }
   if (skill.id.startsWith('exp-')) {
     return "Use when this agent continues its own earlier work on this project. Don't use when the task is unrelated to that work."
   }
-  const d = (skill.description ?? '').replace(/\s+/g, ' ').trim()
-  if (/use when/i.test(d)) return clip(d, 240)
   if (d) return clip(`Use when the task needs ${skill.name}: ${d}. Don't use when that does not apply.`, 240)
   return `Use when the task needs ${skill.name}. Don't use when it does not.`
 }

@@ -20,6 +20,8 @@ const peek = (root: string) => [
   '```file:notes/map.md',
   'hello',
   '```',
+  'report: reports/ui/home/latest',
+  'acceptance: (missing)',
   'RESULT: FAIL',
   'VERDICT: REJECT',
 ].join('\n')
@@ -66,8 +68,14 @@ describe('session knowledge', () => {
       expect(text).not.toContain('/Users/')
       expect(text).not.toContain('use `aicc-center/backend/src/modules/`')
     }
+    expect(personal).toContain('## Last checked result')
     expect(personal).toContain('RESULT: FAIL')
     expect(personal).toContain('VERDICT: APPROVE')
+    expect(personal).toContain('reports/ui/home/latest')
+    expect(personal).not.toContain('acceptance: (missing)')
+    expect(personal).toMatch(/description: Use when Tester continues earlier work/)
+    expect(personal).toMatch(/Last checked result: RESULT: FAIL/)
+    expect(shared).toMatch(/description: Use when the task names a path/)
     expect(personal).toContain('(request kept private)')
     expect(existsSyncSafe(join(configDir, 'skills', 'exp-reviewer.md'))).toBe(false)
     expect(existsSyncSafe(join(configDir, 'skills', 'exp-router.md'))).toBe(false)
@@ -97,6 +105,10 @@ describe('session knowledge', () => {
     expect(text).toContain('modules/auth/')
     expect(text).toContain('Delivered `notes/next.md`')
     expect(text).toContain('RESULT: PASS')
+    const standing = text.split('## Confirmed structure')[0]
+    expect(standing).toContain('RESULT: PASS')
+    expect(standing).toContain('VERDICT: REJECT')
+    expect(standing).not.toContain('RESULT: FAIL')
     expect(text).toContain('Check the member preferences screen')
   })
 

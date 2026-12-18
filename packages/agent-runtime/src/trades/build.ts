@@ -60,6 +60,7 @@ export function tradeAgentConfigs(
       ...(spec.shellAllow ? { shellAllow: spec.shellAllow } : {}),
       ...(spec.from ? { from: spec.from } : {}),
       ...(spec.sendBackTo ? { sendBackTo: spec.sendBackTo } : {}),
+      ...(spec.skills?.length ? { skills: spec.skills } : {}),
       instructions: [agentInstructions(pack, id), FILE_CONVENTION].filter(Boolean).join('\n\n'),
     }
     const o = overrides[id] ?? {}

@@ -37,6 +37,24 @@ export function readAgentOverrides(configDir: string, agentIds: string[] = []): 
   return out
 }
 
+/**
+ * Built-in skills named on the trade are added for this run.
+ * Skills already stored on the agent stay, and this does not rewrite the agent file.
+ */
+export function withTradeSkills(pack: TradePack, overrides: Record<string, Partial<AgentConfig>>, configDir: string): Record<string, Partial<AgentConfig>> {
+  const out = { ...overrides }
+  for (const spec of pack.agents) {
+    const defaults = spec.skills ?? []
+    if (!defaults.length) continue
+    const cur = out[spec.id] ?? { id: spec.id }
+    const prev = cur.skills ?? []
+    const skills = [...new Set([...prev, ...defaults])]
+    if (prev.length === skills.length && skills.every((id, i) => id === prev[i])) continue
+    out[spec.id] = withSkills(cur, skills, configDir)
+  }
+  return out
+}
+
 /** Briefs go in the standing prompt. Cards keep the body for a later match. */
 function withSkills(cfg: Partial<AgentConfig>, skills: string[], configDir: string): Partial<AgentConfig> {
   const cards = skillCards(skills, configDir)

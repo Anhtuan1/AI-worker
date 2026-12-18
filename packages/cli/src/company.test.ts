@@ -1,9 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync } from 'fs'
+import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, readdirSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { getTradePack } from '@ai-worker/agent-runtime'
-import { writeCompany, readCompany, readAgentOverrides } from './company.js'
+import { writeCompany, readCompany, readAgentOverrides, withTradeSkills } from './company.js'
 
 describe('writeCompany', () => {
   let dir: string
@@ -30,5 +30,21 @@ describe('writeCompany', () => {
 
     const rules = JSON.parse(readFileSync(join(dir, 'rules', 'business.json'), 'utf8')).rules
     expect(rules.map((r: any) => r.id)).toEqual(['software.require-tests', 'software.no-secrets', 'software.ui-checked', 'finance.inputs-only', 'finance.not-advice'])
+  })
+
+  it('adds the software pack skills and keeps a skill the agent already has', () => {
+    dir = mkdtempSync(join(tmpdir(), 'company-'))
+    mkdirSync(join(dir, 'agents'), { recursive: true })
+    writeFileSync(join(dir, 'agents', 'coder.json'), JSON.stringify({ id: 'coder', skills: ['web-security'] }))
+    const pack = getTradePack('software')
+    const merged = withTradeSkills(pack, readAgentOverrides(dir, ['coder', 'reviewer', 'tester']), dir)
+    expect(merged.coder.skills).toEqual(['web-security', 'test-first', 'minimal-diff'])
+    expect(merged.coder.skillsText).toMatch(/Web security/)
+    expect(merged.coder.skillsText).toMatch(/Test first/)
+    expect(merged.reviewer.skills).toEqual(['review-checklist'])
+    expect(merged.tester.skills).toEqual(['ui-evidence'])
+    expect(merged.tester.skillsText).toMatch(/screen, page, or browser scenario/)
+    expect(JSON.parse(readFileSync(join(dir, 'agents', 'coder.json'), 'utf8')).skills).toEqual(['web-security'])
+    expect(readdirSync(join(dir, 'agents'))).toEqual(['coder.json'])
   })
 })

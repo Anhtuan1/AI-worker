@@ -1,5 +1,6 @@
 // After a run, each agent keeps a project skill and the team keeps one shared skill.
 // Notes are taken from the run's own output (paths the tools confirmed, verdicts, files delivered).
+// The last checked result stays at the top, in the same shape as a skill's "when to use" line.
 // No model call: the task text can hold passwords and tokens, and it is not copied in.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
@@ -149,17 +150,54 @@ function applyRun(configDir: string, run: {
   return `Saved project knowledge for ${shown}${more}`
 }
 
-interface Memory { facts: string[]; sessions: string[]; earlier?: string }
+interface Memory { facts: string[]; results: string[]; sessions: string[]; earlier?: string }
 
-function writeMemory(configDir: string, id: string, name: string, description: string, intro: string, newFacts: string[], run: { when: string; runId: string; task: string; verdict: string }): void {
+function writeMemory(configDir: string, id: string, name: string, _description: string, intro: string, newFacts: string[], run: { when: string; runId: string; task: string; verdict: string }): void {
   const file = skillFile(configDir, id)
-  const prev = existsSync(file) ? parseMemory(readFileSync(file, 'utf8')) : { facts: [], sessions: [] }
+  const prev = existsSync(file) ? parseMemory(readFileSync(file, 'utf8')) : { facts: [], results: [], sessions: [] }
   const facts = mergeFacts(newFacts.filter(isStructure), prev.facts.filter(isStructure))
+  const results = mergeResults(newFacts, prev.results)
   const block = sessionBlock(run, newFacts)
   const sessions = mergeSessions(block, prev.sessions)
-  const body = fitBody(intro, facts, sessions, prev.earlier)
+  const body = fitBody(intro, results, facts, sessions, prev.earlier)
+  const description = describeMemory(id, name, results)
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, `---\nname: ${oneLine(name)}\ndescription: ${oneLine(description)}\ntags: knowledge, automatic\n---\n\n${body}\n`)
+}
+
+/** The standing line says when to use the skill and quotes only the latest tool result. */
+function describeMemory(id: string, title: string, results: string[]): string {
+  const who = title.replace(/^Experience:\s*/, '') || 'this agent'
+  const head = id === PROJECT_ID
+    ? 'Use when the task names a path, screen, or port in this project.'
+    : `Use when ${who} continues earlier work on this project.`
+  const tail = id === PROJECT_ID
+    ? " Don't use when the task has no project path and does not continue earlier work."
+    : " Don't use when the task is unrelated to that work."
+  const bits = results.map((fact) => fact.match(/\b(?:RESULT|VERDICT): [^.]+\./)?.[0]).filter((line): line is string => !!line).slice(0, 3)
+  const mid = bits.length ? ` Last checked result: ${bits.join(' ')}` : ''
+  const full = `${head}${mid}${tail}`
+  return full.length <= 240 ? full : `${head}${tail}`
+}
+
+function resultKey(fact: string): string | undefined {
+  const kind = fact.match(/\b(RESULT|VERDICT|Report|Acceptance):/)
+  if (kind && kind.index != null) return fact.slice(0, kind.index) + kind[1]
+  if (/\bDelivered `/.test(fact)) return fact
+  return undefined
+}
+
+function mergeResults(fresh: string[], old: string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const fact of [...fresh, ...old]) {
+    const key = resultKey(fact)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(fact)
+    if (out.length >= 12) break
+  }
+  return out
 }
 
 function sessionBlock(run: { when: string; runId: string; task: string; verdict: string }, facts: string[]): string {
@@ -191,9 +229,10 @@ function sessionKey(block: string): string {
   return block.split('\n')[0].split(' · ').slice(1).join(' · ').trim()
 }
 
-function fitBody(intro: string, facts: string[], sessions: string[], earlier?: string): string {
+function fitBody(intro: string, results: string[], facts: string[], sessions: string[], earlier?: string): string {
   const build = (f: string[], s: string[], e?: string) => {
-    const lines = [intro, '', '## Confirmed structure', ...(f.length ? f.map((x) => `- ${x}`) : ['- (none yet)']), '', '## Sessions', ...s.flatMap((x) => ['', x])]
+    const checked = results.length ? ['## Last checked result', ...results.map((x) => `- ${x}`), ''] : []
+    const lines = [intro, '', ...checked, '## Confirmed structure', ...(f.length ? f.map((x) => `- ${x}`) : ['- (none yet)']), '', '## Sessions', ...s.flatMap((x) => ['', x])]
     if (e) lines.push('', '## Earlier notes', '', e)
     return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
   }
@@ -214,12 +253,13 @@ function parseMemory(raw: string): Memory {
   const body = parseSkill('memory', raw, 'project').body
   if (!/^## Sessions\b/m.test(body)) {
     const earlier = body.split(/\r?\n/).map((line) => redactMemory(line)).filter((line) => publishable(line)).join('\n').trim()
-    return { facts: [], sessions: [], ...(earlier ? { earlier: earlier.split(/\r?\n/).slice(0, 30).join('\n') } : {}) }
+    return { facts: [], results: [], sessions: [], ...(earlier ? { earlier: earlier.split(/\r?\n/).slice(0, 30).join('\n') } : {}) }
   }
   const facts = section(body, 'Confirmed structure').filter((l) => l.startsWith('- ')).map((l) => l.slice(2)).filter((l) => l !== '(none yet)' && isStructure(l))
+  const results = section(body, 'Last checked result').filter((l) => l.startsWith('- ')).map((l) => l.slice(2)).filter((l) => resultKey(l))
   const sessions = section(body, 'Sessions').join('\n').split(/\n(?=### )/).map((s) => s.trim()).filter((s) => s.startsWith('### '))
   const earlier = section(body, 'Earlier notes').join('\n').trim()
-  return { facts, sessions, ...(earlier ? { earlier } : {}) }
+  return { facts, results, sessions, ...(earlier ? { earlier } : {}) }
 }
 
 function section(body: string, title: string): string[] {
@@ -278,6 +318,15 @@ export function machineFacts(output: string, root: string): string[] {
   const verdict = lastWord(output, /\bVERDICT:\s*(APPROVE|REJECT)\b/gi)
   if (result) facts.push(`RESULT: ${result}.`)
   if (verdict) facts.push(`VERDICT: ${verdict}.`)
+  for (const found of output.matchAll(/^report:\s*(\S+)/gim)) {
+    const rel = toRel(found[1], root)
+    if (rel?.startsWith('reports/')) facts.push(`Report: \`${rel}\`.`)
+  }
+  for (const found of output.matchAll(/^acceptance:\s*(\S+)/gim)) {
+    if (found[1] === '(missing)') continue
+    const rel = toRel(found[1], root)
+    if (rel) facts.push(`Acceptance: \`${rel}\`.`)
+  }
   return [...new Set(facts.map(redactMemory).filter(safeFact))].slice(0, 12)
 }
 
@@ -308,7 +357,9 @@ export function requestTitle(task: string): string {
 }
 
 function safeFact(line: string): boolean {
-  return !!line && !line.includes('[hidden]') && !line.includes('/Users/') && !line.includes('/home/') && !/\b(password|passwd|pwd|bearer)\b/i.test(line)
+  // Drop an absolute home directory. A project folder named "home" stays.
+  const absoluteHome = /(?:^|[\s`'"])\/(?:Users|home)\//.test(line)
+  return !!line && !line.includes('[hidden]') && !absoluteHome && !/\b(password|passwd|pwd|bearer)\b/i.test(line)
 }
 
 function publishable(line: string): boolean {

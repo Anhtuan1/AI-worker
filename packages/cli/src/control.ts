@@ -5,7 +5,7 @@ import { rejectionNotes, type PipelineEngine } from '@ai-worker/pipeline-engine'
 import type { ControlProject, RunControl, TeamAgent } from '@ai-worker/dashboard-server'
 import type { ModelTier } from '@ai-worker/shared'
 import { ProjectRegistry } from './projects.js'
-import { projectTradesDir, readAgentOverrides, readCompany, writeCompany } from './company.js'
+import { projectTradesDir, readAgentOverrides, readCompany, withTradeSkills, writeCompany } from './company.js'
 import { listSkills, saveSkill, removeSkill } from './skills.js'
 import { chatWithAgent, readChat, clearChat } from './chat.js'
 import { autostartState, setAutostart } from './autostart.js'
@@ -76,7 +76,7 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
           agents: pack.agents.map(({ from: _f, sendBackTo: _s, ...a }) => (a.receivesChecks && a.id !== agent ? { ...a, sendBackTo: agent } : a)),
         }
       }
-      const overrides = readAgentOverrides(configDir, pack.pipeline)
+      const overrides = withTradeSkills(pack, readAgentOverrides(configDir, pack.pipeline), configDir)
       const work = beginWork(configDir, task, agent, workItemId)
       const r = await engine.startTrade({
         pack, task, configDir, models: modelsOf(configDir), projectRoot: p.path,
@@ -336,7 +336,7 @@ export function createRunControl(registry = new ProjectRegistry(), cwd = process
     team(project, trade) {
       const configDir = conf(project)
       const pack = getTradePack(trade, [projectTradesDir(configDir)])
-      const overrides = readAgentOverrides(configDir, pack.pipeline)
+      const overrides = withTradeSkills(pack, readAgentOverrides(configDir, pack.pipeline), configDir)
       const models = modelsOf(configDir)
       return tradeAgentConfigs(pack, models, overrides).map((c): TeamAgent => {
         const spec = pack.agents.find((a) => a.id === c.id)!

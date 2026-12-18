@@ -213,6 +213,8 @@ export interface TradeAgentSpec {
   from?: AgentId[]
   /** Flow, reviewers: the agent that revises when this reviewer rejects (default: the nearest earlier non-reviewer) */
   sendBackTo?: AgentId
+  /** Built-in skill ids. A project file that already lists skills keeps those and gains any missing defaults. */
+  skills?: string[]
 }
 
 export interface TradeCheckSpec {

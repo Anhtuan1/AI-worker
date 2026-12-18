@@ -5,7 +5,7 @@ import { join } from 'path'
 import { getTradePack, tradeAgentConfigs, TradeAgent } from '@ai-worker/agent-runtime'
 import { extractRuns, formatResults, runCommand, shellPolicy, RulesEngine } from '@ai-worker/pipeline-engine'
 import type { LLMMessage, ModelTier } from '@ai-worker/shared'
-import { projectTradesDir, readAgentOverrides, readCompany } from './company.js'
+import { projectTradesDir, readAgentOverrides, readCompany, withTradeSkills } from './company.js'
 
 export interface ChatMessage { role: 'user' | 'assistant'; content: string; at: number; commands?: Array<{ cmd: string; code: number | null; refused?: string }> }
 
@@ -25,7 +25,7 @@ export function clearChat(configDir: string, trade: string, agent: string): void
 export async function chatWithAgent(configDir: string, projectRoot: string, trade: string, agentId: string, text: string): Promise<ChatMessage[]> {
   if (!text.trim()) throw new Error('Enter a message')
   const pack = getTradePack(trade, [projectTradesDir(configDir)])
-  const cfg = tradeAgentConfigs(pack, readCompany(configDir)?.models ?? FALLBACK, readAgentOverrides(configDir, pack.pipeline)).find((c) => c.id === agentId)
+  const cfg = tradeAgentConfigs(pack, readCompany(configDir)?.models ?? FALLBACK, withTradeSkills(pack, readAgentOverrides(configDir, pack.pipeline), configDir)).find((c) => c.id === agentId)
   if (!cfg) throw new Error(`No such agent "${agentId}" trong ${trade}`)
   const rules = RulesEngine.fromConfigDir(configDir).getBusinessRules().filter((r) => r.enabled !== false && (!r.trade || r.trade === pack.id)).map((r) => r.description)
   const policy = pack.shell && cfg.hands?.includes('shell') ? shellPolicy(pack.shell, projectRoot) : undefined
